@@ -78,9 +78,11 @@ h1, h2, h3, h4, h5, h6 {
 .nx-brand {
     display: inline-flex;
     align-items: center;
-    gap: 11px;
+    gap: 10px;
     text-decoration: none;
     color: var(--nx-navy) !important;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .nx-brand-orb {
@@ -101,19 +103,26 @@ h1, h2, h3, h4, h5, h6 {
 
 .nx-brand-title {
     font-weight: 800;
-    font-size: 1.12rem;
+    font-size: 1.05rem;
     color: var(--nx-navy);
     letter-spacing: -0.03em;
     line-height: 1.15;
+    white-space: nowrap;
 }
 
 .nx-nav-link {
     color: var(--nx-text-secondary) !important;
     font-weight: 600;
-    font-size: 0.9rem;
-    padding: 8px 14px !important;
+    font-size: 0.86rem;
+    padding: 7px 11px !important;
     border-radius: 10px;
+    white-space: nowrap;
     transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.nx-navbar .btn {
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .nx-nav-link:hover,
@@ -628,14 +637,48 @@ h1, h2, h3, h4, h5, h6 {
 /* ========================================================================== */
 .nx-portal-grid {
     display: grid;
-    grid-template-columns: 270px 1fr;
-    gap: 1.5rem;
+    grid-template-columns: 256px minmax(0, 1fr);
+    gap: 1.35rem;
     align-items: start;
+    max-width: 100%;
 }
+
+.nx-portal-grid > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.nx-portal-grid .nx-glass {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.nx-portal-grid .table-responsive {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.nx-portal-grid .nx-table thead th {
+    padding: 10px 12px;
+    font-size: 0.7rem;
+}
+
+.nx-portal-grid .nx-table tbody td {
+    padding: 12px;
+}
+
+/* Crisp Left-Only Accent Strips (avoids Bootstrap border-4 thickening all 4 sides) */
+.nx-accent-primary { border-left: 4px solid var(--nx-blue) !important; }
+.nx-accent-success { border-left: 4px solid var(--nx-green) !important; }
+.nx-accent-warning { border-left: 4px solid #f59e0b !important; }
+.nx-accent-info    { border-left: 4px solid #0ea5e9 !important; }
+.nx-accent-danger  { border-left: 4px solid #ef4444 !important; }
 
 @media (max-width: 991.98px) {
     .nx-portal-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
     .nx-hero {
         padding: 2rem 1.5rem;

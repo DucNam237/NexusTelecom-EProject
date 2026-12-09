@@ -138,7 +138,7 @@
         <!-- 4 KPI Cards -->
         <div class="row g-3 mb-4">
             <div class="col-6 col-xl-3">
-                <div class="nx-glass p-3 border-start border-4 border-primary">
+                <div class="nx-glass nx-accent-primary p-3 h-100">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="small text-muted fw-semibold">Service Orders</span>
                         <i class="bi bi-file-earmark-text text-primary"></i>
@@ -148,7 +148,7 @@
                 </div>
             </div>
             <div class="col-6 col-xl-3">
-                <div class="nx-glass p-3 border-start border-4 border-success">
+                <div class="nx-glass nx-accent-success p-3 h-100">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="small text-muted fw-semibold">Accounts (16 Chars)</span>
                         <i class="bi bi-wifi text-success"></i>
@@ -158,7 +158,7 @@
                 </div>
             </div>
             <div class="col-6 col-xl-3">
-                <div class="nx-glass p-3 border-start border-4 border-warning">
+                <div class="nx-glass nx-accent-warning p-3 h-100">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="small text-muted fw-semibold">Postpaid Bills</span>
                         <i class="bi bi-receipt text-warning"></i>
@@ -168,7 +168,7 @@
                 </div>
             </div>
             <div class="col-6 col-xl-3">
-                <div class="nx-glass p-3 border-start border-4 border-info">
+                <div class="nx-glass nx-accent-info p-3 h-100">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="small text-muted fw-semibold">Hardware Stock</span>
                         <i class="bi bi-router text-info"></i>
@@ -185,7 +185,7 @@
         @if (Model.ActiveTab == "retail")
         {
             <!-- AUTOMATED INFRASTRUCTURE ALERT QUEUE: CALL CUSTOMER TO CONFIRM & FORWARD TO TECHNICAL -->
-            <div class="nx-glass p-4 mb-4 border-start border-4 @(pendingCallOrders.Any() ? "border-danger" : "border-success")">
+            <div class="nx-glass @(pendingCallOrders.Any() ? "nx-accent-danger" : "nx-accent-success") p-4 mb-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
                     <div>
                         <div class="d-flex align-items-center gap-2 mb-1">
@@ -243,14 +243,14 @@
                                             <span class="badge bg-success mt-1"><i class="bi bi-check-circle me-1"></i>Infrastructure Passed</span>
                                             <div class="text-muted mt-1" style="max-width: 280px;">@po.TechnicalNote</div>
                                         </td>
-                                        <td style="min-width: 300px;">
+                                        <td style="min-width: 245px;">
                                             <form asp-action="ConfirmAndForwardToTechnical" method="post" class="d-flex flex-column gap-2">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="orderId" value="@po.Id" />
-                                                <input type="text" name="staffCallNote" class="form-control form-control-sm" placeholder="Call note (e.g. Confirmed address & time)..." />
+                                                <input type="text" name="staffCallNote" class="form-control form-control-sm" placeholder="Call note (address & time)..." />
                                                 <div class="d-flex gap-2">
                                                     <button type="submit" class="btn btn-sm btn-nx-primary flex-grow-1">
-                                                        <i class="bi bi-telephone-check-fill me-1"></i>Confirmed &rarr; Forward to Technical
+                                                        <i class="bi bi-telephone-check-fill me-1"></i>Confirm &rarr; Tech
                                                     </button>
                                                     <button type="submit" formaction="@Url.Action("RejectUnconfirmedOrder", "Portal")" class="btn btn-sm btn-outline-danger" title="Customer unreachable or canceled">
                                                         Cancel

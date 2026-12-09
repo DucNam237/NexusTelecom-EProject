@@ -52,25 +52,25 @@
                 </button>
 
                 <div class="collapse navbar-collapse" id="mainNav">
-                    <ul class="navbar-nav mx-auto gap-1">
+                    <ul class="navbar-nav mx-auto gap-1 flex-lg-nowrap">
                         <li class="nav-item">
                             <a class="nav-link nx-nav-link" asp-controller="Home" asp-action="Index">
-                                Plans & Catalog
+                                Plans
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link nx-nav-link" asp-controller="Home" asp-action="Order">
-                                Order Connection
+                                Order
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link nx-nav-link" asp-controller="Home" asp-action="Track">
-                                Track Order & Bills
+                                Track &amp; Bills
                             </a>
                         </li>
                     </ul>
 
-                    <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-2">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             var userRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "";
@@ -79,31 +79,31 @@
 
                             @if (User.IsInRole("Admin"))
                             {
-                                <a class="btn btn-sm btn-nx-dark" asp-controller="Admin" asp-action="Index">
-                                    <i class="bi bi-shield-lock me-1"></i>Admin (@User.Identity.Name)
+                                <a class="btn btn-sm btn-nx-dark px-3" asp-controller="Admin" asp-action="Index" title="@User.Identity.Name">
+                                    <i class="bi bi-shield-lock me-1"></i>Admin
                                 </a>
-                                <a class="btn btn-sm btn-nx-glass" asp-controller="Portal" asp-action="Index">
+                                <a class="btn btn-sm btn-nx-glass px-3" asp-controller="Portal" asp-action="Index">
                                     Staff Portal
                                 </a>
                             }
                             else if (User.IsInRole("Customer"))
                             {
-                                <a class="btn btn-sm btn-nx-glass" asp-controller="Home" asp-action="Track" asp-route-phone="@userPhone">
+                                <a class="btn btn-sm btn-nx-glass px-3" asp-controller="Home" asp-action="Track" asp-route-phone="@userPhone">
                                     <i class="bi bi-person-circle me-1 text-primary"></i>@User.Identity.Name
                                     <span class="badge bg-light text-dark border ms-1">@(string.IsNullOrEmpty(userCode) ? "Customer" : userCode)</span>
                                 </a>
                             }
                             else
                             {
-                                <a class="btn btn-sm btn-nx-glass" asp-controller="Portal" asp-action="Index">
+                                <a class="btn btn-sm btn-nx-glass px-3" asp-controller="Portal" asp-action="Index">
                                     <span class="pulse-dot me-2"></span>@User.Identity.Name
                                     <span class="badge bg-dark ms-1">@userRole</span>
                                 </a>
                             }
                             <form asp-controller="Auth" asp-action="Logout" method="post" class="d-inline">
                                 @Html.AntiForgeryToken()
-                                <button type="submit" class="btn btn-sm btn-nx-glass text-danger">
-                                    <i class="bi bi-box-arrow-right"></i> Logout
+                                <button type="submit" class="btn btn-sm btn-nx-glass text-danger px-2 px-xl-3" title="Logout">
+                                    <i class="bi bi-box-arrow-right"></i> <span class="d-none d-xl-inline">Logout</span>
                                 </button>
                             </form>
                         }
