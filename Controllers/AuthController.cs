@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexusFpt.Data;
@@ -25,24 +26,20 @@ public class AuthController : Controller
     /// - Tài khoản Khách hàng -> Vào trang Khách hàng (/)
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Login(string? returnUrl = null)
+    public IActionResult Login(string? returnUrl = null)
     {
         ViewBag.ReturnUrl = returnUrl;
-        var allAccounts = await _db.Employees
-            .Include(e => e.RetailShop)
-            .OrderBy(e => e.Role)
-            .ThenBy(e => e.Id)
-            .ToListAsync();
-        return View(allAccounts);
+        return View();
     }
 
     [HttpGet]
     public IActionResult StaffLogin() => RedirectToAction(nameof(Login));
 
     /// <summary>
-    /// Hỗ trợ chuyển nhanh 1 chạm vào thẳng tài khoản Kỹ thuật / Kế toán / Quầy / Admin khi thuyết trình & kiểm thử
+    /// Restricted to authenticated System Administrators only (prevents unauthorized public/customer account switching)
     /// </summary>
     [HttpGet]
+    [Authorize(Roles = nameof(UserRole.Admin))]
     public async Task<IActionResult> QuickLogin(string username = "kythuat")
     {
         var user = await _db.Employees
