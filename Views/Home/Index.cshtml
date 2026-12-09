@@ -401,13 +401,13 @@
                 <button type="button" class="nx-tariff-filter-btn" data-filter="DialUp">Dial-Up (@dialupPlans.Count)</button>
                 <button type="button" class="nx-tariff-filter-btn" data-filter="Landline">Landline (@landlinePlans.Count)</button>
             </div>
-            <button class="btn btn-sm btn-nx-glass text-nowrap" type="button" data-bs-toggle="collapse" data-bs-target="#fullComparisonTable">
-                <i class="bi bi-chevron-expand me-1"></i>Toggle Table
+            <button class="btn btn-sm btn-nx-dark text-nowrap" type="button" data-bs-toggle="collapse" data-bs-target="#fullComparisonTable" aria-expanded="false">
+                <i class="bi bi-table me-1"></i>View / Hide All @Model.Plans.Count Plans
             </button>
         </div>
     </div>
 
-    <div class="collapse show" id="fullComparisonTable">
+    <div class="collapse" id="fullComparisonTable">
         <div class="table-responsive">
             <table class="table nx-table align-middle small" id="nxTariffTable">
                 <thead>

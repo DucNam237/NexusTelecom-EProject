@@ -78,8 +78,7 @@
                     <thead>
                         <tr>
                             <th>Type</th>
-                            <th>Plan Name, Validity & Base Tariff</th>
-                            <th>Tariff</th>
+                            <th>Plan Name, Validity &amp; Base Tariff (VND)</th>
                             <th>Deposit</th>
                             <th>Status</th>
                             <th>Delete</th>
@@ -90,7 +89,7 @@
                         {
                             <tr>
                                 <td><span class="nx-code">@p.ConnectionType</span></td>
-                                <td>
+                                <td style="min-width: 310px;">
                                     <form asp-action="UpdatePlan" method="post" class="row g-1 align-items-center">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@p.Id" />
@@ -101,7 +100,7 @@
                                             <input type="text" name="validity" value="@p.Validity" class="form-control form-control-sm" />
                                         </div>
                                         <div class="col-4">
-                                            <input type="number" step="5000" name="baseCharge" value="@p.BaseCharge" class="form-control form-control-sm" />
+                                            <input type="number" step="5000" name="baseCharge" value="@((int)p.BaseCharge)" class="form-control form-control-sm fw-semibold" title="Base Tariff (VND)" />
                                         </div>
                                         <div class="col-3">
                                             <button type="submit" class="btn btn-sm btn-nx-glass w-100">Save</button>
@@ -109,8 +108,7 @@
                                         <input type="hidden" name="callChargeDetails" value="@p.CallChargeDetails" />
                                     </form>
                                 </td>
-                                <td class="fw-bold text-primary">@NexusBusinessRules.FormatVnd(p.BaseCharge)</td>
-                                <td>@NexusBusinessRules.FormatVnd(p.SecurityDeposit)</td>
+                                <td class="fw-semibold text-nowrap">@NexusBusinessRules.FormatVnd(p.SecurityDeposit)</td>
                                 <td>
                                     @if (p.IsActive)
                                     {

@@ -661,20 +661,25 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .nx-portal-grid .nx-table thead th {
-    padding: 10px 12px;
+    padding: 10px 10px;
     font-size: 0.7rem;
+    white-space: normal;
 }
 
 .nx-portal-grid .nx-table tbody td {
-    padding: 12px;
+    padding: 11px 10px;
 }
 
-/* Crisp Left-Only Accent Strips (avoids Bootstrap border-4 thickening all 4 sides) */
+/* Crisp Left-Only & Top-Only Accent Strips (avoids Bootstrap border-4 thickening all 4 sides) */
 .nx-accent-primary { border-left: 4px solid var(--nx-blue) !important; }
 .nx-accent-success { border-left: 4px solid var(--nx-green) !important; }
 .nx-accent-warning { border-left: 4px solid #f59e0b !important; }
 .nx-accent-info    { border-left: 4px solid #0ea5e9 !important; }
 .nx-accent-danger  { border-left: 4px solid #ef4444 !important; }
+
+.nx-accent-top-primary { border-top: 4px solid var(--nx-blue) !important; }
+.nx-accent-top-success { border-top: 4px solid var(--nx-green) !important; }
+.nx-accent-top-warning { border-top: 4px solid #f59e0b !important; }
 
 @media (max-width: 991.98px) {
     .nx-portal-grid {

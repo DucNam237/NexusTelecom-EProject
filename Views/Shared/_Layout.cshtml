@@ -126,7 +126,7 @@
     <main class="container my-4 flex-grow-1">
         @if (TempData["Success"] != null)
         {
-            <div class="alert alert-success border-start border-4 border-success rounded-4 shadow-sm d-flex justify-content-between align-items-center p-3 mb-4">
+            <div class="alert alert-success nx-accent-success rounded-4 shadow-sm d-flex justify-content-between align-items-center p-3 mb-4">
                 <div>
                     <i class="bi bi-check-circle-fill text-success fs-5 me-2"></i>
                     <span class="fw-bold">@TempData["Success"]</span>
@@ -136,7 +136,7 @@
         }
         @if (TempData["Error"] != null)
         {
-            <div class="alert alert-danger border-start border-4 border-danger rounded-4 shadow-sm d-flex justify-content-between align-items-center p-3 mb-4">
+            <div class="alert alert-danger nx-accent-danger rounded-4 shadow-sm d-flex justify-content-between align-items-center p-3 mb-4">
                 <div>
                     <i class="bi bi-exclamation-triangle-fill text-danger fs-5 me-2"></i>
                     <span class="fw-bold">@TempData["Error"]</span>

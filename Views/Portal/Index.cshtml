@@ -213,55 +213,49 @@
                 }
                 else
                 {
-                    <div class="table-responsive">
-                        <table class="table nx-table align-middle small">
-                            <thead>
-                                <tr>
-                                    <th>Order ID</th>
-                                    <th>Customer & Phone to Call</th>
-                                    <th>Plan & Verified Infrastructure</th>
-                                    <th>Staff Phone Confirmation Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var po in pendingCallOrders)
-                                {
-                                    <tr>
-                                        <td>
-                                            <span class="nx-code">@po.OrderCode</span>
-                                            <div class="text-muted mt-1">@po.OrderDate.ToString("dd/MM HH:mm")</div>
-                                        </td>
-                                        <td>
-                                            <div class="fw-bold text-dark">@po.CustomerName</div>
-                                            <a href="tel:@po.Phone" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none mt-1 fs-6">
-                                                <i class="bi bi-telephone-fill me-1"></i>@po.Phone
-                                            </a>
-                                            <div class="text-muted mt-1">@po.InstallationAddress</div>
-                                        </td>
-                                        <td>
-                                            <div class="fw-semibold text-dark">@po.ServicePlan?.PlanName (@po.NumberOfConnections lines)</div>
-                                            <span class="badge bg-success mt-1"><i class="bi bi-check-circle me-1"></i>Infrastructure Passed</span>
-                                            <div class="text-muted mt-1" style="max-width: 280px;">@po.TechnicalNote</div>
-                                        </td>
-                                        <td style="min-width: 245px;">
-                                            <form asp-action="ConfirmAndForwardToTechnical" method="post" class="d-flex flex-column gap-2">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="orderId" value="@po.Id" />
-                                                <input type="text" name="staffCallNote" class="form-control form-control-sm" placeholder="Call note (address & time)..." />
-                                                <div class="d-flex gap-2">
-                                                    <button type="submit" class="btn btn-sm btn-nx-primary flex-grow-1">
-                                                        <i class="bi bi-telephone-check-fill me-1"></i>Confirm &rarr; Tech
-                                                    </button>
-                                                    <button type="submit" formaction="@Url.Action("RejectUnconfirmedOrder", "Portal")" class="btn btn-sm btn-outline-danger" title="Customer unreachable or canceled">
-                                                        Cancel
-                                                    </button>
-                                                </div>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                    <div class="d-flex flex-column gap-3">
+                        @foreach (var po in pendingCallOrders)
+                        {
+                            <div class="p-3 rounded-3 bg-light border">
+                                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2 pb-2 border-bottom">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <span class="nx-code">@po.OrderCode</span>
+                                        <span class="fw-bold text-dark">@po.CustomerName</span>
+                                        <a href="tel:@po.Phone" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none px-2 py-1" style="font-size: 0.85rem;">
+                                            <i class="bi bi-telephone-fill me-1"></i>@po.Phone
+                                        </a>
+                                        <span class="small text-muted">• @po.OrderDate.ToString("dd/MM HH:mm")</span>
+                                    </div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <span class="small fw-bold text-dark">@po.ServicePlan?.PlanName (@po.NumberOfConnections lines)</span>
+                                        <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Infrastructure Passed</span>
+                                    </div>
+                                </div>
+
+                                <div class="small text-dark mb-1">
+                                    <i class="bi bi-geo-alt-fill text-primary me-1"></i><strong>Address:</strong> @po.InstallationAddress
+                                </div>
+                                <div class="small text-muted mb-3" style="line-height: 1.45;">
+                                    @po.TechnicalNote
+                                </div>
+
+                                <form asp-action="ConfirmAndForwardToTechnical" method="post" class="row g-2 align-items-center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="orderId" value="@po.Id" />
+                                    <div class="col-12 col-md">
+                                        <input type="text" name="staffCallNote" class="form-control form-control-sm" placeholder="Call confirmation note (address, installation time)..." />
+                                    </div>
+                                    <div class="col-12 col-md-auto d-flex gap-2">
+                                        <button type="submit" class="btn btn-sm btn-nx-primary text-nowrap flex-grow-1">
+                                            <i class="bi bi-telephone-check-fill me-1"></i>Confirm &rarr; Technical
+                                        </button>
+                                        <button type="submit" formaction="@Url.Action("RejectUnconfirmedOrder", "Portal")" class="btn btn-sm btn-outline-danger text-nowrap" title="Customer unreachable or canceled">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        }
                     </div>
                 }
             </div>
@@ -492,56 +486,76 @@
         @if (Model.ActiveTab == "technical")
         {
             <div class="nx-glass p-4 mb-4">
-                <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
                     <div>
-                        <h5 class="fw-bold text-dark mb-0"><i class="bi bi-tools text-warning me-2"></i>Feasibility Inspection & Connection Activation</h5>
-                        <p class="small text-muted mb-0">Step 1: Verify infrastructure feasibility -> Step 2: Assign Modem from stock & Issue 16-Character Account ID.</p>
+                        <h5 class="fw-bold text-dark mb-0"><i class="bi bi-tools text-warning me-2"></i>Feasibility Inspection &amp; Connection Activation</h5>
+                        <p class="small text-muted mb-0">Step 1: Verify infrastructure feasibility &rarr; Step 2: Assign Modem from stock &amp; Issue 16-Character Account ID.</p>
                     </div>
                     <span class="nx-code-violet">Issue 16-Char Account ID</span>
                 </div>
 
                 <div class="table-responsive">
-                    <table class="table nx-table align-middle small">
+                    <table class="table nx-table align-middle small" style="table-layout: fixed; width: 100%; min-width: 780px;">
+                        <colgroup>
+                            <col style="width: 14%;" />
+                            <col style="width: 31%;" />
+                            <col style="width: 17%;" />
+                            <col style="width: 15%;" />
+                            <col style="width: 23%;" />
+                        </colgroup>
                         <thead>
                             <tr>
                                 <th>Order ID</th>
-                                <th>Customer & Installation Address</th>
-                                <th>Plan & Region</th>
+                                <th>Customer &amp; Address</th>
+                                <th>Plan &amp; Region</th>
                                 <th>Status</th>
-                                <th>Technical Staff Action</th>
+                                <th>Technical Action</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach (var o in Model.Orders)
                             {
+                                var (statusText, statusClass) = o.Status switch
+                                {
+                                    NexusFpt.Models.OrderStatus.Connected => ("Connected", "bg-success-subtle text-success border border-success-subtle"),
+                                    NexusFpt.Models.OrderStatus.Feasible => ("Feasible", "bg-primary-subtle text-primary border border-primary-subtle"),
+                                    NexusFpt.Models.OrderStatus.AwaitingStaffConfirmation => ("Awaiting Call", "bg-warning-subtle text-warning-emphasis border border-warning-subtle"),
+                                    NexusFpt.Models.OrderStatus.NotFeasible => ("Not Feasible", "bg-danger-subtle text-danger border border-danger-subtle"),
+                                    _ => ("Pending", "bg-secondary-subtle text-secondary border border-secondary-subtle")
+                                };
                                 <tr>
                                     <td>
-                                        <span class="nx-code">@o.OrderCode</span>
-                                        <div class="text-muted mt-1">@o.OrderDate.ToString("dd/MM/yyyy")</div>
+                                        <span class="nx-code" style="font-size: 0.74rem; padding: 3px 7px;">@o.OrderCode</span>
+                                        <div class="text-muted mt-1" style="font-size: 0.76rem;">@o.OrderDate.ToString("dd/MM/yyyy")</div>
                                     </td>
-                                    <td>
-                                        <div class="fw-bold text-dark">@o.CustomerName (@o.Phone)</div>
-                                        <div class="text-muted">@o.InstallationAddress</div>
-                                        <div class="text-primary fw-semibold mt-1">@o.TechnicalNote</div>
-                                    </td>
-                                    <td>
-                                        <div class="fw-semibold text-dark">@o.ServicePlan?.PlanName</div>
-                                        <span class="nx-code mt-1">City Code: @o.RetailShop?.CityCode</span>
-                                        <span class="badge bg-dark ms-1">Qty: @o.NumberOfConnections</span>
-                                    </td>
-                                    <td>
-                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">@o.Status</span>
-                                        @if (o.ConnectionAccount != null)
+                                    <td style="word-wrap: break-word;">
+                                        <div class="fw-bold text-dark">@o.CustomerName <span class="fw-normal text-muted">(@o.Phone)</span></div>
+                                        <div class="text-muted" style="font-size: 0.78rem; line-height: 1.4;">@o.InstallationAddress</div>
+                                        @if (!string.IsNullOrWhiteSpace(o.TechnicalNote))
                                         {
-                                            <div class="nx-code-violet mt-1">@o.ConnectionAccount.AccountCode</div>
+                                            <div class="text-primary mt-1" style="font-size: 0.76rem; line-height: 1.4;">@o.TechnicalNote</div>
                                         }
                                     </td>
-                                    <td style="min-width: 310px;">
+                                    <td style="word-wrap: break-word;">
+                                        <div class="fw-semibold text-dark" style="line-height: 1.35;">@o.ServicePlan?.PlanName</div>
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            <span class="nx-code" style="font-size: 0.7rem; padding: 2px 6px;">City: @o.RetailShop?.CityCode</span>
+                                            <span class="badge bg-dark" style="font-size: 0.7rem;">Qty: @o.NumberOfConnections</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge @statusClass">@statusText</span>
+                                        @if (o.ConnectionAccount != null)
+                                        {
+                                            <div class="font-monospace text-primary fw-semibold mt-1" style="font-size: 0.7rem; word-break: break-all;">@o.ConnectionAccount.AccountCode</div>
+                                        }
+                                    </td>
+                                    <td>
                                         @if (o.Status == NexusFpt.Models.OrderStatus.AwaitingStaffConfirmation)
                                         {
-                                            <div class="p-2 px-3 rounded-3 bg-warning-subtle border border-warning-subtle small text-dark">
+                                            <div class="p-2 rounded-2 bg-warning-subtle border border-warning-subtle text-dark" style="font-size: 0.76rem; line-height: 1.4;">
                                                 <i class="bi bi-telephone-inbound text-warning-emphasis me-1"></i>
-                                                <strong>Waiting on Retail Staff:</strong> Auto infrastructure check passed; awaiting Retail Staff phone confirmation before technical dispatch.
+                                                <strong>Waiting on Retail:</strong> Awaiting phone confirmation before dispatch.
                                             </div>
                                         }
                                         else if (o.Status == NexusFpt.Models.OrderStatus.PendingFeasibility || o.Status == NexusFpt.Models.OrderStatus.NotFeasible)
@@ -549,13 +563,13 @@
                                             <form asp-action="UpdateFeasibility" method="post" class="d-flex flex-column gap-2">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="orderId" value="@o.Id" />
-                                                <input type="text" name="technicalNote" class="form-control form-control-sm" placeholder="Enter cable distance / port survey notes..." />
-                                                <div class="d-flex gap-2">
-                                                    <button type="submit" name="isFeasible" value="true" class="btn btn-sm btn-nx-primary flex-grow-1">
-                                                        <i class="bi bi-check2-circle me-1"></i>Approve (Feasible)
+                                                <input type="text" name="technicalNote" class="form-control form-control-sm" placeholder="Survey notes..." />
+                                                <div class="d-flex gap-1">
+                                                    <button type="submit" name="isFeasible" value="true" class="btn btn-sm btn-nx-primary flex-grow-1 px-2">
+                                                        Approve
                                                     </button>
-                                                    <button type="submit" name="isFeasible" value="false" class="btn btn-sm btn-outline-danger">
-                                                        Not Feasible
+                                                    <button type="submit" name="isFeasible" value="false" class="btn btn-sm btn-outline-danger px-2">
+                                                        Reject
                                                     </button>
                                                 </div>
                                             </form>
@@ -568,17 +582,19 @@
                                                 <select name="equipmentId" class="form-select form-select-sm">
                                                     @foreach (var eq in Model.Equipments)
                                                     {
-                                                        <option value="@eq.Id">@eq.EquipmentName (In Stock: @eq.StockQuantity)</option>
+                                                        <option value="@eq.Id">@eq.EquipmentName (@eq.StockQuantity)</option>
                                                     }
                                                 </select>
-                                                <button type="submit" class="btn btn-sm btn-nx-primary">
-                                                    <i class="bi bi-plug-fill me-1"></i>Activate Connection & Issue 16-Char Account ID
+                                                <button type="submit" class="btn btn-sm btn-nx-primary w-100">
+                                                    <i class="bi bi-plug-fill me-1"></i>Activate 16-Char ID
                                                 </button>
                                             </form>
                                         }
                                         else
                                         {
-                                            <span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Connected & Activated</span>
+                                            <span class="text-success fw-semibold" style="font-size: 0.8rem;">
+                                                <i class="bi bi-check-circle-fill me-1"></i>Connected &amp; Activated
+                                            </span>
                                         }
                                     </td>
                                 </tr>

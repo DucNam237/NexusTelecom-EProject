@@ -149,24 +149,33 @@ else
                                         <div class="small text-primary fw-bold">@order.TechnicalNote</div>
                                     </div>
                                 </div>
-                                <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                                    @{
+                                        bool isInternalStaff = User.IsInRole("Admin") || User.IsInRole("RetailEmployee") || User.IsInRole("Technical") || User.IsInRole("Accounts");
+                                    }
                                     @if (order.Status == NexusFpt.Models.OrderStatus.AwaitingStaffConfirmation)
                                     {
-                                        <span class="small text-success fw-semibold"><i class="bi bi-telephone-inbound me-1"></i>Eligible! Waiting for Retail Staff phone confirmation</span>
-                                        <a asp-controller="Auth" asp-action="QuickLogin" asp-route-username="vpgd" class="btn btn-sm btn-nx-primary">
-                                            Retail Staff Portal <i class="bi bi-arrow-right"></i>
-                                        </a>
+                                        <span class="small text-success fw-semibold"><i class="bi bi-telephone-inbound me-1"></i>Infrastructure passed — Retail Staff will call you shortly to confirm installation.</span>
+                                        @if (isInternalStaff)
+                                        {
+                                            <a asp-controller="Portal" asp-action="Index" asp-route-tab="retail" class="btn btn-sm btn-nx-primary">
+                                                Retail Portal <i class="bi bi-arrow-right"></i>
+                                            </a>
+                                        }
                                     }
                                     else if (order.Status == NexusFpt.Models.OrderStatus.NotFeasible)
                                     {
-                                        <span class="small text-danger fw-semibold"><i class="bi bi-x-circle me-1"></i>Area lacks infrastructure or canceled</span>
+                                        <span class="small text-danger fw-semibold"><i class="bi bi-x-circle me-1"></i>Area lacks infrastructure or order was canceled.</span>
                                     }
                                     else
                                     {
-                                        <span class="small text-primary fw-semibold">Confirmed by Staff — Forwarded to Technical Team</span>
-                                        <a asp-controller="Auth" asp-action="QuickLogin" asp-route-username="kythuat" class="btn btn-sm btn-nx-primary">
-                                            Technical Staff Portal <i class="bi bi-arrow-right"></i>
-                                        </a>
+                                        <span class="small text-primary fw-semibold"><i class="bi bi-tools me-1"></i>Confirmed — Dispatched to Technical Team for installation &amp; activation.</span>
+                                        @if (isInternalStaff)
+                                        {
+                                            <a asp-controller="Portal" asp-action="Index" asp-route-tab="technical" class="btn btn-sm btn-nx-primary">
+                                                Technical Portal <i class="bi bi-arrow-right"></i>
+                                            </a>
+                                        }
                                     }
                                 </div>
                             </div>

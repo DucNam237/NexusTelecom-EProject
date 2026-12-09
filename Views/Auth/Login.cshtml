@@ -2,12 +2,19 @@
 @{
     ViewData["Title"] = "System Login";
     string? returnUrl = ViewBag.ReturnUrl as string;
+    // Show only 4 clean internal demo staff accounts (never expose registered customer accounts on login page)
+    var demoStaffAccounts = Model
+        .Where(e => e.Role != NexusFpt.Models.UserRole.Customer)
+        .GroupBy(e => e.Role)
+        .Select(g => g.First())
+        .OrderBy(e => e.Role)
+        .ToList();
 }
 
 <div class="row justify-content-center align-items-stretch g-4 my-2">
     <!-- LEFT COLUMN: UNIFIED SYSTEM LOGIN -->
     <div class="col-lg-5">
-        <div class="nx-glass p-4 h-100 d-flex flex-column justify-content-between border-top border-4 border-primary">
+        <div class="nx-glass nx-accent-top-primary p-4 h-100 d-flex flex-column justify-content-between">
             <div>
                 <div class="d-flex align-items-center gap-3 mb-3">
                     <span class="nx-brand-orb">NX</span>
@@ -61,19 +68,19 @@
         </div>
     </div>
 
-    <!-- RIGHT COLUMN: QUICK DEMO ACCOUNT SWITCHER -->
+    <!-- RIGHT COLUMN: QUICK DEMO STAFF SWITCHER (4 INTERNAL ROLES ONLY) -->
     <div class="col-lg-7">
         <div class="nx-glass p-4 h-100">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
                 <div>
                     <div class="text-primary small fw-bold text-uppercase">1-CLICK ROLE TESTING</div>
-                    <h5 class="fw-bold text-dark mb-0">All System Accounts (@Model.Count accounts)</h5>
+                    <h5 class="fw-bold text-dark mb-0">Demo Staff Accounts (@demoStaffAccounts.Count Departments)</h5>
                 </div>
                 <span class="nx-code">Default Password: 123</span>
             </div>
 
             <div class="row g-3">
-                @foreach (var emp in Model)
+                @foreach (var emp in demoStaffAccounts)
                 {
                     string badgeClass = emp.Role switch
                     {
