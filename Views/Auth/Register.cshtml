@@ -1,0 +1,83 @@
+@using NexusFpt.Models
+@{
+    ViewData["Title"] = "Customer Account Registration";
+    var shops = ViewBag.Shops as List<RetailShop> ?? new List<RetailShop>();
+    string? returnUrl = ViewBag.ReturnUrl as string;
+}
+
+<div class="row justify-content-center g-4 my-2">
+    <div class="col-lg-8">
+        <div class="nx-glass p-4 p-md-5 border-top border-4 border-success">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pb-3 mb-4 border-bottom">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="nx-brand-orb">NX</span>
+                    <div>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle mb-1">
+                            @(!string.IsNullOrWhiteSpace(returnUrl) ? "STEP 1 OF 2: CREATE CUSTOMER ACCOUNT BEFORE ORDERING PLAN" : "CUSTOMER SELF-REGISTRATION")
+                        </span>
+                        <h3 class="fw-bold text-dark mb-0">Register New Customer Account</h3>
+                    </div>
+                </div>
+                <a asp-controller="Auth" asp-action="Login" asp-route-returnUrl="@returnUrl" class="btn btn-nx-glass">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Already have an account? Sign In
+                </a>
+            </div>
+
+            <div class="alert alert-info border-start border-4 border-primary rounded-4 small mb-4">
+                <i class="bi bi-info-circle-fill text-primary me-1"></i>
+                <strong>Role Access Policy:</strong> Customers must register a <strong>Customer Account (ID: KH-xxxx)</strong> before ordering a service plan so the system can link your 11-digit Order ID, 16-digit Account ID, and monthly bills to your profile.
+                <br />
+                <em>(Internal Employee accounts for Retail, Technical, and Accounts departments are provisioned exclusively by the <strong>System Administrator</strong>).</em>
+            </div>
+
+            <form asp-controller="Auth" asp-action="Register" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+
+                <div class="p-4 rounded-4 bg-light border mb-4">
+                    <h5 class="fw-bold text-dark mb-3">
+                        <i class="bi bi-person-vcard-fill text-success me-1"></i>Customer Account Information
+                    </h5>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">1. Full Name / Organization Name <span class="text-danger">*</span></label>
+                            <input type="text" name="fullName" class="form-control py-2" required placeholder="e.g. Nguyen Van An (Also used to sign in)" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">2. Contact Phone Number <span class="text-danger">*</span></label>
+                            <input type="text" name="phone" class="form-control py-2" required placeholder="e.g. 0912345678 (Used for contract lookup)" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">3. Province / City (34 Merged Regions)</label>
+                            <select name="retailShopId" class="form-select py-2">
+                                @foreach (var s in shops)
+                                {
+                                    <option value="@s.Id">[@s.CityCode] @s.CityName — @s.ShopName</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">4. Password <span class="text-danger">*</span></label>
+                            <input type="password" name="password" class="form-control py-2" required placeholder="Enter password..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">5. Confirm Password <span class="text-danger">*</span></label>
+                            <input type="password" name="confirmPassword" class="form-control py-2" required placeholder="Re-enter password..." />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="small text-muted">
+                        <i class="bi bi-check2-circle text-success me-1"></i>
+                        Assigned Role: <strong class="text-success">Customer</strong>.
+                    </div>
+                    <button type="submit" class="btn btn-nx-primary px-5 py-3 fs-6">
+                        <i class="bi bi-person-plus-fill me-2"></i>Complete Customer Registration
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

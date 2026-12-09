@@ -1,0 +1,623 @@
+@model NexusFpt.Models.HomeCustomerViewModel
+@using NexusFpt.Services
+@{
+    ViewData["Title"] = "Order Telecom & Internet Connection — NEXUS TELECOM";
+    int selectedPlanId = ViewBag.SelectedPlanId is int id ? id : (Model.Plans.FirstOrDefault()?.Id ?? 1);
+    int selectedConnections = ViewBag.SelectedConnections is int c ? c : 1;
+    string loggedInCustomerName = User.Identity?.IsAuthenticated == true ? (User.Identity.Name ?? "") : "";
+    string loggedInCustomerPhone = User.Identity?.IsAuthenticated == true ? (User.FindFirst(System.Security.Claims.ClaimTypes.MobilePhone)?.Value ?? "") : "";
+    var orderedShops = Model.RetailShops.OrderBy(s => s.CityName).ToList();
+}
+
+<div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-nx-glass">
+        <i class="bi bi-arrow-left me-1"></i>Back to Homepage & Service Catalog
+    </a>
+    <div class="small text-muted">
+        <i class="bi bi-geo-alt-fill text-danger me-1"></i>Nationwide 2-Tier Administrative Coverage: <strong>34 Merged Provinces/Cities & All Wards/Communes</strong>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- LEFT COLUMN: SERVICE ORDER APPLICATION FORM -->
+    <div class="col-lg-7">
+        <div class="nx-glass p-4 border-top border-4 border-warning h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-3 border-bottom">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="nx-brand-orb">NX</span>
+                    <div>
+                        <span class="badge bg-warning text-dark fw-bold mb-1">NATIONWIDE CONNECTION ORDER</span>
+                        <h4 class="fw-bold text-dark mb-0">NEXUS TELECOM Service Application Form</h4>
+                    </div>
+                </div>
+                <span class="nx-code">Order ID: 11 Chars</span>
+            </div>
+
+            <form asp-controller="Home" asp-action="PlaceOrder" method="post" id="orderSubmitForm">
+                @Html.AntiForgeryToken()
+                <div class="row g-3">
+                    <!-- 1. Selected Plan & Number of Connections -->
+                    <div class="col-md-8">
+                        <label class="form-label fw-bold small">1. Selected Service Plan <span class="text-danger">*</span></label>
+                        <select name="servicePlanId" id="orderPlanSelect" class="form-select border-primary fw-bold py-2" required>
+                            @foreach (var p in Model.Plans)
+                            {
+                                string prefix = p.ConnectionType switch
+                                {
+                                    NexusFpt.Models.ConnectionType.Broadband => "B",
+                                    NexusFpt.Models.ConnectionType.DialUp => "D",
+                                    _ => "T"
+                                };
+                                <option value="@p.Id"
+                                        selected="@(p.Id == selectedPlanId)"
+                                        data-name="@p.PlanName"
+                                        data-type="@p.ConnectionType"
+                                        data-prefix="@prefix"
+                                        data-sub="@p.SubCategory"
+                                        data-validity="@p.Validity"
+                                        data-base="@p.BaseCharge"
+                                        data-deposit="@p.SecurityDeposit"
+                                        data-details="@p.CallChargeDetails">
+                                    [@p.ConnectionType] @p.PlanName — @NexusBusinessRules.FormatVnd(p.BaseCharge) / @p.Validity
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">2. Connections <span class="text-danger">*</span></label>
+                        <input type="number" name="numberOfConnections" id="orderConnInput" class="form-control fw-bold py-2" value="@selectedConnections" min="1" max="500" required />
+                    </div>
+
+                    <!-- 2. Customer Info -->
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">3. Customer / Organization Name <span class="text-danger">*</span></label>
+                        <input type="text" name="customerName" class="form-control py-2" value="@loggedInCustomerName" required placeholder="e.g. Nguyen Van An" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">4. Contact Phone Number <span class="text-danger">*</span></label>
+                        <input type="text" name="phone" class="form-control py-2" value="@loggedInCustomerPhone" required placeholder="e.g. 0912 345 678" />
+                    </div>
+
+                    <!-- 3. Nationwide Retail Outlet & 2-Tier Merged Address (Province/City -> Ward/Commune) -->
+                    <div class="col-12">
+                        <div class="p-3 rounded-4 bg-light border">
+                            <div class="row g-3">
+                                <!-- Row 1: Province / City (Nationwide Retail Outlet) -->
+                                <div class="col-12">
+                                    <label class="form-label small fw-bold mb-1">5. Province / City (Nationwide Retail Outlet) <span class="text-danger">*</span></label>
+                                    <select name="retailShopId" id="provinceShopSelect" class="form-select py-2 fw-semibold border-primary" style="height: 44px; border-radius: 12px;" required>
+                                        @foreach (var s in orderedShops)
+                                        {
+                                            <option value="@s.Id" data-city="@s.CityName" data-code="@s.CityCode">
+                                                [@s.CityCode] @s.CityName — @s.ShopName
+                                            </option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <!-- Row 2: Searchable Ward / Commune / Special Zone Combobox -->
+                                <div class="col-12 position-relative" id="wardComboboxWrapper">
+                                    <label class="form-label small fw-bold mb-1">6. Ward / Commune / Special Zone <span class="text-danger">*</span></label>
+
+                                    <div class="nx-ward-combobox" id="wardComboTrigger">
+                                        <i class="bi bi-search text-primary ms-3 me-2"></i>
+                                        <input type="text"
+                                               id="wardSearchBox"
+                                               class="nx-ward-input fw-semibold"
+                                               placeholder="Select or type to search Ward / Commune..."
+                                               autocomplete="off"
+                                               required />
+                                        <input type="hidden" id="wardSelect" />
+                                        <button type="button" class="nx-ward-clear d-none" id="btnClearWard" title="Clear selection">
+                                            <i class="bi bi-x-circle-fill"></i>
+                                        </button>
+                                        <span class="nx-ward-chevron me-3">
+                                            <i class="bi bi-chevron-down"></i>
+                                        </span>
+                                    </div>
+
+                                    <!-- Floating Ward Dropdown -->
+                                    <div class="nx-ward-dropdown shadow-lg d-none" id="wardDropdownMenu">
+                                        <div class="nx-ward-list" id="wardOptionsContainer"></div>
+                                    </div>
+                                </div>
+
+                                <!-- Row 3: House Number, Street / Village, Hamlet -->
+                                <div class="col-12">
+                                    <label class="form-label small fw-bold mb-1">7. House Number, Street Name / Village, Hamlet <span class="text-danger">*</span></label>
+                                    <input type="text" id="streetDetailInput" class="form-control py-2" style="height: 44px; border-radius: 12px;" required placeholder="e.g. 18 Le Loi Street... or Hamlet 3..." />
+                                    <input type="hidden" name="installationAddress" id="fullInstallationAddress" />
+                                </div>
+
+                                <!-- Live Automatic Regional Infrastructure Check Banner -->
+                                <div class="col-12">
+                                    <div id="infraCheckBanner" class="p-3 rounded-3 border d-flex align-items-start gap-3 bg-white small">
+                                        <i id="infraCheckIcon" class="bi bi-broadcast-pin fs-4 text-primary mt-1"></i>
+                                        <div class="flex-grow-1">
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <strong id="infraCheckTitle" class="text-dark">Checking Regional Infrastructure...</strong>
+                                                <span id="infraCheckBadge" class="badge bg-primary-subtle text-primary">Auto Check</span>
+                                            </div>
+                                            <div id="infraCheckDesc" class="text-muted">Verifying regional optical box & available ports for your selected area...</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Email -->
+                    <div class="col-12">
+                        <label class="form-label fw-bold small">8. Notification Email Address (Optional)</label>
+                        <input type="email" name="email" class="form-control py-2" placeholder="Enter email for contract & billing notifications (Optional)" />
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check p-3 rounded-3 bg-light border ps-5">
+                            <input class="form-check-input" type="checkbox" name="hasExistingLandline" value="true" id="orderLandlineCheck" />
+                            <label class="form-check-label small fw-semibold text-dark" for="orderLandlineCheck">
+                                I already have an active NEXUS TELECOM Landline connection at this address (Required check for Dial-Up orders)
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="col-12 mt-3">
+                        <button type="submit" class="btn btn-nx-primary w-100 py-3 fs-6 rounded-pill shadow" style="background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);">
+                            <i class="bi bi-send-check-fill me-2"></i>SUBMIT ORDER & GENERATE 11-CHARACTER ORDER ID
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- RIGHT COLUMN: LIVE PLAN SUMMARY & COST BREAKDOWN -->
+    <div class="col-lg-5">
+        <div class="nx-glass p-4 border-top border-4 border-primary h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                    <h5 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-receipt-cutoff text-primary me-2"></i>Order Summary & Cost Breakdown
+                    </h5>
+                    <span class="badge bg-primary" id="sumPrefixBadge">Prefix: B</span>
+                </div>
+
+                <!-- Selected Plan Banner -->
+                <div class="p-3 rounded-4 mb-3 text-white" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="badge bg-warning text-dark fw-bold" id="sumSubCategory">Unlimited</span>
+                        <span class="small opacity-90" id="sumValidity">Validity: 1 Month</span>
+                    </div>
+                    <h5 class="fw-bold mb-1" id="sumPlanName">Broadband Fiber Plan</h5>
+                    <p class="small mb-0 opacity-90" id="sumPlanDetails"></p>
+                </div>
+
+                <!-- Detailed Cost Calculation -->
+                <div class="p-3 rounded-4 bg-light border mb-3 small">
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Unit Plan Tariff:</span>
+                        <strong class="text-dark font-monospace" id="sumUnitPrice">0 ₫</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Number of Connections:</span>
+                        <strong class="text-primary" id="sumConnCount">1 line</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Total Plan Rental:</span>
+                        <strong class="text-dark font-monospace" id="sumRentalTotal">0 ₫</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Security Deposit (Refundable):</span>
+                        <strong class="text-dark font-monospace" id="sumDepositTotal">0 ₫</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-success fw-bold">Bulk Discount (<span id="sumDiscPercent">0%</span>):</span>
+                        <strong class="text-success font-monospace" id="sumDiscountAmount">-0 ₫</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Government Service Tax (12.24%):</span>
+                        <strong class="text-dark font-monospace" id="sumTaxAmount">0 ₫</strong>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pt-2 mt-1">
+                        <span class="fw-bold text-dark fs-6">ESTIMATED TOTAL:</span>
+                        <span class="fs-4 fw-bold text-danger font-monospace" id="sumGrandTotal">0 ₫</span>
+                    </div>
+                </div>
+
+                <!-- Corporate Bulk Discount Tier Reference -->
+                <div class="p-3 rounded-4 bg-primary-subtle border border-primary-subtle small">
+                    <div class="fw-bold text-primary mb-1">
+                        <i class="bi bi-stars me-1"></i>Corporate & Bulk Discount Policy:
+                    </div>
+                    <div class="row g-1 text-dark">
+                        <div class="col-6">• 10 – 15 lines: <strong>25% OFF</strong></div>
+                        <div class="col-6">• 16 – 25 lines: <strong>50% OFF</strong></div>
+                        <div class="col-6">• 26 – 50 lines: <strong>75% OFF</strong></div>
+                        <div class="col-6">• Over 50 lines: <strong class="text-danger">100% OFF</strong></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-3 mt-3 border-top small text-muted">
+                <i class="bi bi-telephone-inbound-fill text-success me-1"></i>
+                Nationwide Toll-Free Support & Survey Hotline: <strong class="text-dark">1800 9988</strong>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function formatVndOrder(amount) {
+            return Math.round(amount).toLocaleString('vi-VN') + ' ₫';
+        }
+
+        function getBulkDisc(lines) {
+            if (lines > 50) return 100;
+            if (lines > 25) return 75;
+            if (lines > 15) return 50;
+            if (lines >= 10) return 25;
+            return 0;
+        }
+
+        function refreshOrderSummary() {
+            const sel = document.getElementById('orderPlanSelect');
+            const connEl = document.getElementById('orderConnInput');
+            if (!sel || !connEl) return;
+
+            const opt = sel.options[sel.selectedIndex];
+            const name = opt.getAttribute('data-name') || '';
+            const prefix = opt.getAttribute('data-prefix') || 'B';
+            const sub = opt.getAttribute('data-sub') || '';
+            const validity = opt.getAttribute('data-validity') || '';
+            const details = opt.getAttribute('data-details') || '';
+            const base = parseFloat(opt.getAttribute('data-base') || '0');
+            const deposit = parseFloat(opt.getAttribute('data-deposit') || '0');
+            const lines = Math.max(1, parseInt(connEl.value || '1', 10));
+            const discPercent = getBulkDisc(lines);
+
+            const rentalTotal = base * lines;
+            const depositTotal = deposit * lines;
+            const discountAmount = Math.round((rentalTotal + depositTotal) * (discPercent / 100.0));
+            const subTotal = Math.max(0, rentalTotal + depositTotal - discountAmount);
+            const taxAmount = Math.round(subTotal * 0.1224);
+            const grandTotal = subTotal + taxAmount;
+
+            document.getElementById('sumPrefixBadge').textContent = `Order Prefix: ${prefix}`;
+            document.getElementById('sumSubCategory').textContent = sub;
+            document.getElementById('sumValidity').textContent = `Validity: ${validity}`;
+            document.getElementById('sumPlanName').textContent = name;
+            document.getElementById('sumPlanDetails').textContent = details;
+
+            document.getElementById('sumUnitPrice').textContent = `${formatVndOrder(base)} / ${validity}`;
+            document.getElementById('sumConnCount').textContent = `${lines} connections`;
+            document.getElementById('sumRentalTotal').textContent = formatVndOrder(rentalTotal);
+            document.getElementById('sumDepositTotal').textContent = formatVndOrder(depositTotal);
+            document.getElementById('sumDiscPercent').textContent = `${discPercent}%`;
+            document.getElementById('sumDiscountAmount').textContent = `-${formatVndOrder(discountAmount)}`;
+            document.getElementById('sumTaxAmount').textContent = formatVndOrder(taxAmount);
+            document.getElementById('sumGrandTotal').textContent = formatVndOrder(grandTotal);
+        }
+
+        let allMergedWardsData = null;
+        let currentProvinceWards = [];
+
+        const provinceNameToGroupKey = {
+            "TP. Hà Nội": "HN", "Hanoi": "HN",
+            "TP. Hồ Chí Minh": "HCM", "Ho Chi Minh City": "HCM",
+            "TP. Hải Phòng": "HP", "Hai Phong": "HP",
+            "TP. Đà Nẵng": "DN", "Da Nang": "DN",
+            "TP. Huế": "HUE", "Hue": "HUE",
+            "TP. Cần Thơ": "CT", "Can Tho": "CT",
+            "Tỉnh Tuyên Quang": "TQ",
+            "Tỉnh Lào Cai": "LC",
+            "Tỉnh Thái Nguyên": "TN",
+            "Tỉnh Phú Thọ": "PT",
+            "Tỉnh Bắc Ninh": "BN",
+            "Tỉnh Hưng Yên": "HY",
+            "Tỉnh Ninh Bình": "NB",
+            "Tỉnh Quảng Ninh": "QN",
+            "Tỉnh Lạng Sơn": "LS",
+            "Tỉnh Cao Bằng": "CB",
+            "Tỉnh Điện Biên": "DB",
+            "Tỉnh Lai Châu": "LCH",
+            "Tỉnh Sơn La": "SL",
+            "Tỉnh Thanh Hóa": "TH",
+            "Tỉnh Nghệ An": "NA",
+            "Tỉnh Hà Tĩnh": "HT",
+            "Tỉnh Quảng Trị": "QT",
+            "Tỉnh Quảng Ngãi": "QNG",
+            "Tỉnh Gia Lai": "GL",
+            "Tỉnh Khánh Hòa": "KH",
+            "Tỉnh Lâm Đồng": "LD",
+            "Tỉnh Đắk Lắk": "DL",
+            "Tỉnh Đồng Nai": "DNA",
+            "Tỉnh Tây Ninh": "TNI",
+            "Tỉnh Vĩnh Long": "VL",
+            "Tỉnh Đồng Tháp": "DT",
+            "Tỉnh Cà Mau": "CM",
+            "Tỉnh An Giang": "AG"
+        };
+
+        async function ensureMergedWardsLoaded() {
+            if (allMergedWardsData) return allMergedWardsData;
+            try {
+                const res = await fetch('/data/vn-merged-34-wards.json');
+                if (res.ok) {
+                    allMergedWardsData = await res.json();
+                    return allMergedWardsData;
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        function selectWardValue(wName) {
+            const wardSelect = document.getElementById('wardSelect');
+            const wardSearchBox = document.getElementById('wardSearchBox');
+            const clearBtn = document.getElementById('btnClearWard');
+            const menu = document.getElementById('wardDropdownMenu');
+
+            if (wardSelect) wardSelect.value = wName;
+            if (wardSearchBox) wardSearchBox.value = wName;
+            if (clearBtn) clearBtn.classList.toggle('d-none', !wName);
+            if (menu) menu.classList.add('d-none');
+
+            updateFullInstallationAddress();
+        }
+
+        function renderWardOptions(filterText = '', autoSelectFirst = false) {
+            const container = document.getElementById('wardOptionsContainer');
+            const currentVal = document.getElementById('wardSelect')?.value || '';
+            if (!container) return;
+
+            const q = (filterText || '').trim().toLowerCase();
+            const filtered = q
+                ? currentProvinceWards.filter(w => w.toLowerCase().includes(q))
+                : currentProvinceWards;
+
+            container.innerHTML = '';
+            if (filtered.length === 0) {
+                const customVal = filterText.trim();
+                const item = document.createElement('div');
+                item.className = 'nx-ward-option text-primary fw-semibold';
+                item.innerHTML = `<i class="bi bi-plus-circle me-2"></i>Use custom ward: "${customVal}"`;
+                item.addEventListener('click', () => selectWardValue(customVal));
+                container.appendChild(item);
+            } else {
+                filtered.forEach(wName => {
+                    const item = document.createElement('div');
+                    item.className = 'nx-ward-option' + (wName === currentVal ? ' active' : '');
+                    item.innerHTML = `<i class="bi bi-geo-alt text-muted me-2"></i><span>${wName}</span>`;
+                    item.addEventListener('click', () => selectWardValue(wName));
+                    container.appendChild(item);
+                });
+
+                if (autoSelectFirst && filtered.length > 0) {
+                    selectWardValue(filtered[0]);
+                }
+            }
+        }
+
+        async function populateWardsForSelectedProvince() {
+            const provSelect = document.getElementById('provinceShopSelect');
+            if (!provSelect) return;
+
+            const selectedOpt = provSelect.options[provSelect.selectedIndex];
+            const cityName = selectedOpt?.getAttribute('data-city') || 'TP. Hà Nội';
+            const groupKey = provinceNameToGroupKey[cityName] || 'HN';
+
+            const data = await ensureMergedWardsLoaded();
+            if (data && Array.isArray(data[groupKey])) {
+                currentProvinceWards = data[groupKey];
+            } else {
+                currentProvinceWards = [`Central Ward (${cityName})`];
+            }
+
+            renderWardOptions('', true);
+        }
+
+        function updateFullInstallationAddress() {
+            const provSelect = document.getElementById('provinceShopSelect');
+            const wardSelect = document.getElementById('wardSelect');
+            const wardSearchBox = document.getElementById('wardSearchBox');
+            const streetInput = document.getElementById('streetDetailInput');
+            const fullAddrInput = document.getElementById('fullInstallationAddress');
+            if (!provSelect || !streetInput || !fullAddrInput) return;
+
+            const cityName = provSelect.options[provSelect.selectedIndex]?.getAttribute('data-city') || '';
+            const wardName = (wardSelect?.value || wardSearchBox?.value || '').trim();
+            const street = streetInput.value.trim();
+
+            const parts = [];
+            if (street) parts.push(street);
+            if (wardName) parts.push(wardName);
+            if (cityName) parts.push(cityName);
+
+            fullAddrInput.value = parts.join(', ');
+            runLiveInfrastructureCheck();
+        }
+
+        let infraCheckTimer = null;
+        function runLiveInfrastructureCheck() {
+            clearTimeout(infraCheckTimer);
+            infraCheckTimer = setTimeout(async () => {
+                const shopId = document.getElementById('provinceShopSelect')?.value || 1;
+                const planId = document.getElementById('orderPlanSelect')?.value || 1;
+                const addr = document.getElementById('fullInstallationAddress')?.value || '';
+                const hasLandline = document.getElementById('orderLandlineCheck')?.checked ? 'true' : 'false';
+
+                try {
+                    const url = `/Home/CheckInfrastructure?retailShopId=${encodeURIComponent(shopId)}&servicePlanId=${encodeURIComponent(planId)}&installationAddress=${encodeURIComponent(addr)}&hasExistingLandline=${hasLandline}`;
+                    const res = await fetch(url);
+                    if (!res.ok) return;
+                    const data = await res.json();
+
+                    const banner = document.getElementById('infraCheckBanner');
+                    const icon = document.getElementById('infraCheckIcon');
+                    const title = document.getElementById('infraCheckTitle');
+                    const badge = document.getElementById('infraCheckBadge');
+                    const desc = document.getElementById('infraCheckDesc');
+
+                    if (data.isEligible) {
+                        banner.className = 'p-3 rounded-3 border border-success-subtle d-flex align-items-start gap-3 small';
+                        banner.style.background = '#f0fdf4';
+                        icon.className = 'bi bi-check-circle-fill fs-4 text-success mt-1';
+                        title.textContent = `Regional Infrastructure Eligible (${data.freePorts} free ports • ${data.cableDistanceMeters}m to box)`;
+                        badge.className = 'badge bg-success';
+                        badge.textContent = 'ELIGIBLE';
+                        desc.textContent = 'Your area meets infrastructure standards. Once submitted, an automatic alert is sent to our Retail Staff to call you for confirmation and forward to the Technical Team.';
+                    } else {
+                        banner.className = 'p-3 rounded-3 border border-danger-subtle d-flex align-items-start gap-3 small';
+                        banner.style.background = '#fef2f2';
+                        icon.className = 'bi bi-exclamation-octagon-fill fs-4 text-danger mt-1';
+                        title.textContent = 'Regional Infrastructure Not Yet Available in This Area';
+                        badge.className = 'badge bg-danger';
+                        badge.textContent = 'NOT ELIGIBLE';
+                        desc.textContent = data.summary;
+                    }
+                } catch (e) {}
+            }, 180);
+        }
+
+        const wardSearchBoxEl = document.getElementById('wardSearchBox');
+        const wardDropdownMenuEl = document.getElementById('wardDropdownMenu');
+        const btnClearWardEl = document.getElementById('btnClearWard');
+        const wardComboWrapperEl = document.getElementById('wardComboboxWrapper');
+
+        wardSearchBoxEl?.addEventListener('focus', function () {
+            renderWardOptions('');
+            wardDropdownMenuEl?.classList.remove('d-none');
+            this.select();
+        });
+
+        wardSearchBoxEl?.addEventListener('input', function () {
+            document.getElementById('wardSelect').value = this.value.trim();
+            btnClearWardEl?.classList.toggle('d-none', !this.value.trim());
+            renderWardOptions(this.value);
+            wardDropdownMenuEl?.classList.remove('d-none');
+            updateFullInstallationAddress();
+        });
+
+        btnClearWardEl?.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (wardSearchBoxEl) {
+                wardSearchBoxEl.value = '';
+                document.getElementById('wardSelect').value = '';
+                btnClearWardEl.classList.add('d-none');
+                renderWardOptions('');
+                wardDropdownMenuEl?.classList.remove('d-none');
+                wardSearchBoxEl.focus();
+                updateFullInstallationAddress();
+            }
+        });
+
+        document.querySelector('.nx-ward-chevron')?.addEventListener('click', function () {
+            const isHidden = wardDropdownMenuEl?.classList.contains('d-none');
+            if (isHidden) {
+                renderWardOptions('');
+                wardDropdownMenuEl?.classList.remove('d-none');
+                wardSearchBoxEl?.focus();
+            } else {
+                wardDropdownMenuEl?.classList.add('d-none');
+            }
+        });
+
+        document.addEventListener('click', function (e) {
+            if (wardComboWrapperEl && !wardComboWrapperEl.contains(e.target)) {
+                wardDropdownMenuEl?.classList.add('d-none');
+            }
+        });
+
+        document.getElementById('orderPlanSelect')?.addEventListener('change', () => { refreshOrderSummary(); runLiveInfrastructureCheck(); });
+        document.getElementById('orderLandlineCheck')?.addEventListener('change', runLiveInfrastructureCheck);
+        document.getElementById('orderConnInput')?.addEventListener('input', refreshOrderSummary);
+        document.getElementById('provinceShopSelect')?.addEventListener('change', populateWardsForSelectedProvince);
+        document.getElementById('streetDetailInput')?.addEventListener('input', updateFullInstallationAddress);
+
+        refreshOrderSummary();
+        populateWardsForSelectedProvince();
+    </script>
+
+    <style>
+        .nx-ward-combobox {
+            display: flex;
+            align-items: center;
+            background: #ffffff;
+            border: 1.5px solid #2563eb;
+            border-radius: 12px;
+            height: 44px;
+            transition: all 0.2s ease;
+            cursor: text;
+        }
+        .nx-ward-combobox:focus-within {
+            border-color: #1d4ed8;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+        }
+        .nx-ward-input {
+            border: none;
+            outline: none;
+            background: transparent;
+            width: 100%;
+            font-size: 0.94rem;
+            color: #0f172a;
+            padding: 0 4px;
+        }
+        .nx-ward-clear {
+            border: none;
+            background: transparent;
+            color: #94a3b8;
+            padding: 0 6px;
+            font-size: 0.95rem;
+            line-height: 1;
+            transition: color 0.15s;
+        }
+        .nx-ward-clear:hover {
+            color: #ef4444;
+        }
+        .nx-ward-chevron {
+            color: #475569;
+            font-size: 0.85rem;
+            cursor: pointer;
+            user-select: none;
+        }
+        .nx-ward-dropdown {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0.5rem;
+            right: 0.5rem;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            z-index: 1050;
+            overflow: hidden;
+        }
+        .nx-ward-list {
+            max-height: 240px;
+            overflow-y: auto;
+            padding: 6px;
+        }
+        .nx-ward-option {
+            padding: 8px 12px;
+            border-radius: 9px;
+            font-size: 0.9rem;
+            color: #1e293b;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            transition: background 0.15s;
+        }
+        .nx-ward-option:hover {
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-weight: 600;
+        }
+        .nx-ward-option.active {
+            background: #2563eb;
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .nx-ward-option.active i {
+            color: #ffffff !important;
+        }
+    </style>
+}

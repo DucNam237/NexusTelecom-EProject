@@ -1,0 +1,765 @@
+@model NexusFpt.Models.HomeCustomerViewModel
+@using NexusFpt.Services
+@{
+    ViewData["Title"] = "High-Speed Broadband, Dial-Up & Landline Services";
+    string loggedInCustomerName = User.Identity?.IsAuthenticated == true ? (User.Identity.Name ?? "") : "";
+    var broadbandPlans = Model.Plans.Where(x => x.ConnectionType == NexusFpt.Models.ConnectionType.Broadband).ToList();
+    var dialupPlans = Model.Plans.Where(x => x.ConnectionType == NexusFpt.Models.ConnectionType.DialUp).ToList();
+    var landlinePlans = Model.Plans.Where(x => x.ConnectionType == NexusFpt.Models.ConnectionType.Landline).ToList();
+}
+
+<!-- ======================================================================= -->
+<!-- 1. MODERN ENTERPRISE HERO WITH INTEGRATED ORDER/ACCOUNT TRACKER         -->
+<!-- ======================================================================= -->
+<section class="nx-hero mb-5">
+    <div class="row align-items-center gy-4">
+        <div class="col-lg-7">
+            <div class="nx-hero-badge mb-3">
+                <span class="pulse-dot"></span>
+                <span>NATIONWIDE COVERAGE • 34 MERGED PROVINCES & CITIES</span>
+            </div>
+
+            <h1 class="display-5 fw-extrabold text-white mb-3" style="line-height: 1.15;">
+                Fast, Reliable Connectivity <br />
+                <span class="nx-gradient-text">Built for Every Home & Business</span>
+            </h1>
+
+            <p class="text-light opacity-75 mb-4" style="max-width: 560px; font-size: 1.02rem;">
+                Order Broadband Fiber, Dial-Up Internet, or Fixed Landline online in minutes. Receive an instant 11-character Order ID, free technical site survey, and transparent postpaid billing.
+            </p>
+
+            <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+                <a asp-controller="Home" asp-action="Order" class="btn btn-nx-primary px-4 py-2.5">
+                    Order Connection <i class="bi bi-arrow-right ms-1"></i>
+                </a>
+                <a href="#planCatalogSection" class="btn btn-outline-light px-4 py-2.5 fw-semibold" style="border-radius: 11px; border-color: rgba(255,255,255,0.28);">
+                    Explore Plans & Pricing
+                </a>
+            </div>
+
+            <!-- Subtle Trust Highlights -->
+            <div class="d-flex flex-wrap gap-4 pt-3 border-top border-white border-opacity-10 small text-light opacity-75">
+                <div><i class="bi bi-router text-warning me-2"></i>Dual-Band Wi-Fi Modem Included</div>
+                <div><i class="bi bi-percent text-info me-2"></i>25%–100% Corporate Bulk Discounts</div>
+                <div><i class="bi bi-shield-check text-success me-2"></i>12.24% Transparent Tax Billing</div>
+            </div>
+        </div>
+
+        <!-- Integrated Quick Tracking Card -->
+        <div class="col-lg-5">
+            <div class="nx-hero-card">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold text-dark" style="font-size: 0.98rem;">
+                        <i class="bi bi-search text-primary me-2"></i>Track Order or Account
+                    </span>
+                    <a asp-action="Track" class="small fw-semibold text-primary text-decoration-none">Advanced Search &rarr;</a>
+                </div>
+                <p class="small text-muted mb-3">
+                    Enter your <strong>11-char Order ID</strong>, <strong>16-char Account ID</strong>, or phone number to view installation status and bills.
+                </p>
+
+                <form asp-action="Track" method="get" class="mb-3">
+                    <div class="d-flex gap-2">
+                        <input type="text" name="searchCode" class="form-control" placeholder="e.g. B0000000001 or B028..." />
+                        <button type="submit" class="btn btn-nx-dark px-4 flex-shrink-0">Track</button>
+                    </div>
+                </form>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top small">
+                    <span class="text-muted">Quick sample lookup:</span>
+                    <div class="d-flex gap-2">
+                        <a asp-action="Track" asp-route-searchCode="B0000000001" class="nx-code text-decoration-none">B0000000001</a>
+                        <a asp-action="Track" asp-route-searchCode="B028000000000001" class="nx-code-violet text-decoration-none">B028000000000001</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ======================================================================= -->
+<!-- 2. SERVICE PLAN CATALOG — CLEAN SAAS PRICING GRID                       -->
+<!-- ======================================================================= -->
+<section class="mb-5" id="planCatalogSection">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3 mb-4">
+        <div>
+            <div class="text-uppercase fw-bold small mb-1" style="color: var(--nx-orange); letter-spacing: 0.08em;">
+                Service Portfolio
+            </div>
+            <h2 class="fw-bold mb-1">Transparent Plans for Every Need</h2>
+            <p class="text-muted mb-0 small">All rates are listed in VND. Click <strong>Estimate Cost</strong> to simulate multi-line corporate discounts before ordering.</p>
+        </div>
+
+        <!-- Clean Apple/Stripe Segmented Switcher -->
+        <ul class="nav nx-pills nx-segmented" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-broadband" type="button">
+                    <i class="bi bi-wifi me-1"></i>Broadband <span class="opacity-75">(B)</span>
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-dialup" type="button">
+                    <i class="bi bi-router me-1"></i>Dial-Up <span class="opacity-75">(D)</span>
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-landline" type="button">
+                    <i class="bi bi-telephone me-1"></i>Landline <span class="opacity-75">(T)</span>
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <div class="tab-content">
+        <!-- TAB 1: BROADBAND FIBER -->
+        <div class="tab-pane fade show active" id="tab-broadband">
+            <div class="row g-4">
+                @for (int i = 0; i < broadbandPlans.Count; i++)
+                {
+                    var p = broadbandPlans[i];
+                    bool isFeatured = i == 1 || p.PlanName.Contains("128");
+                    <div class="col-md-6 col-lg-4">
+                        <div class="nx-plan-card @(isFeatured ? "featured" : "")">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <span class="nx-plan-tag">
+                                        @if (isFeatured)
+                                        {
+                                            <i class="bi bi-star-fill"></i>
+                                        }
+                                        @p.SubCategory
+                                    </span>
+                                    <span class="small fw-semibold text-muted">@p.Validity</span>
+                                </div>
+
+                                <h5 class="fw-bold mb-2">@p.PlanName</h5>
+                                <p class="small text-muted mb-3" style="min-height: 40px;">@p.CallChargeDetails</p>
+
+                                <div class="d-flex align-items-baseline gap-2 pb-3 mb-3 border-bottom">
+                                    <span class="nx-plan-price">@NexusBusinessRules.FormatVnd(p.BaseCharge)</span>
+                                    <span class="small text-muted">/ @p.Validity</span>
+                                </div>
+
+                                <ul class="list-unstyled small text-secondary d-flex flex-column gap-2 mb-4">
+                                    <li><i class="bi bi-check-lg text-success me-2 fw-bold"></i>NEXUS Dual-Band Wi-Fi Modem included</li>
+                                    <li><i class="bi bi-check-lg text-success me-2 fw-bold"></i>Refundable deposit: <strong class="text-dark">@NexusBusinessRules.FormatVnd(p.SecurityDeposit)</strong></li>
+                                    <li><i class="bi bi-check-lg text-success me-2 fw-bold"></i>Order prefix <code>B</code> • Bulk discount eligible</li>
+                                </ul>
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="button"
+                                        class="btn btn-nx-glass flex-grow-1 btn-view-plan"
+                                        data-plan-id="@p.Id"
+                                        data-plan-name="@p.PlanName"
+                                        data-conn-type="Broadband Fiber (Prefix B)"
+                                        data-prefix="B"
+                                        data-sub="@p.SubCategory"
+                                        data-validity="@p.Validity"
+                                        data-base="@p.BaseCharge"
+                                        data-deposit="@p.SecurityDeposit"
+                                        data-details="@p.CallChargeDetails"
+                                        data-hardware="NEXUS Dual-Band Fiber Wi-Fi Gateway"
+                                        data-feasibility="Technician checks local optical distribution box and deploys fiber drop cable.">
+                                    Estimate
+                                </button>
+                                <a asp-controller="Home" asp-action="Order" asp-route-planId="@p.Id"
+                                   class="btn @(isFeatured ? "btn-nx-primary" : "btn-nx-dark") flex-grow-1 text-center">
+                                    Order Now
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- TAB 2: DIAL-UP INTERNET -->
+        <div class="tab-pane fade" id="tab-dialup">
+            <div class="row g-4">
+                @for (int i = 0; i < dialupPlans.Count; i++)
+                {
+                    var p = dialupPlans[i];
+                    bool isFeatured = p.PlanName.Contains("56K") && p.Validity.Contains("Month");
+                    <div class="col-md-6 col-lg-4">
+                        <div class="nx-plan-card @(isFeatured ? "featured" : "")">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <span class="nx-plan-tag">@p.SubCategory</span>
+                                    <span class="small fw-semibold text-muted">@p.Validity</span>
+                                </div>
+
+                                <h5 class="fw-bold mb-2">@p.PlanName</h5>
+                                <p class="small text-muted mb-3" style="min-height: 40px;">@p.CallChargeDetails</p>
+
+                                <div class="d-flex align-items-baseline gap-2 pb-3 mb-3 border-bottom">
+                                    <span class="nx-plan-price">@NexusBusinessRules.FormatVnd(p.BaseCharge)</span>
+                                    <span class="small text-muted">/ @p.Validity</span>
+                                </div>
+
+                                <ul class="list-unstyled small text-secondary d-flex flex-column gap-2 mb-4">
+                                    <li><i class="bi bi-check-lg text-primary me-2 fw-bold"></i>NEXUS PSTN Dial-Up Modem included</li>
+                                    <li><i class="bi bi-check-lg text-primary me-2 fw-bold"></i>Refundable deposit: <strong class="text-dark">@NexusBusinessRules.FormatVnd(p.SecurityDeposit)</strong></li>
+                                    <li><i class="bi bi-check-lg text-primary me-2 fw-bold"></i>Order prefix <code>D</code> • Runs on NEXUS Landline</li>
+                                </ul>
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="button"
+                                        class="btn btn-nx-glass flex-grow-1 btn-view-plan"
+                                        data-plan-id="@p.Id"
+                                        data-plan-name="@p.PlanName"
+                                        data-conn-type="Dial-Up Internet (Prefix D)"
+                                        data-prefix="D"
+                                        data-sub="@p.SubCategory"
+                                        data-validity="@p.Validity"
+                                        data-base="@p.BaseCharge"
+                                        data-deposit="@p.SecurityDeposit"
+                                        data-details="@p.CallChargeDetails"
+                                        data-hardware="NEXUS PSTN Dial-Up Modem"
+                                        data-feasibility="Requires an active Landline from the same vendor (simultaneous feasibility check if not yet installed).">
+                                    Estimate
+                                </button>
+                                <a asp-controller="Home" asp-action="Order" asp-route-planId="@p.Id"
+                                   class="btn @(isFeatured ? "btn-nx-primary" : "btn-nx-dark") flex-grow-1 text-center">
+                                    Order Now
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- TAB 3: LANDLINE TELEPHONE -->
+        <div class="tab-pane fade" id="tab-landline">
+            <div class="row g-4">
+                @for (int i = 0; i < landlinePlans.Count; i++)
+                {
+                    var p = landlinePlans[i];
+                    bool isFeatured = p.PlanName.Contains("STD") && p.Validity.Contains("Month");
+                    <div class="col-md-6 col-lg-4">
+                        <div class="nx-plan-card @(isFeatured ? "featured" : "")">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <span class="nx-plan-tag">@p.SubCategory</span>
+                                    <span class="small fw-semibold text-muted">@p.Validity</span>
+                                </div>
+
+                                <h5 class="fw-bold mb-2">@p.PlanName</h5>
+                                <p class="small text-muted mb-3" style="min-height: 40px;">@p.CallChargeDetails</p>
+
+                                <div class="d-flex align-items-baseline gap-2 pb-3 mb-3 border-bottom">
+                                    <span class="nx-plan-price">@NexusBusinessRules.FormatVnd(p.BaseCharge)</span>
+                                    <span class="small text-muted">/ @p.Validity</span>
+                                </div>
+
+                                <ul class="list-unstyled small text-secondary d-flex flex-column gap-2 mb-4">
+                                    <li><i class="bi bi-check-lg text-success me-2 fw-bold"></i>NEXUS Voice Fixed Handset included</li>
+                                    <li><i class="bi bi-check-lg text-success me-2 fw-bold"></i>Refundable deposit: <strong class="text-dark">@NexusBusinessRules.FormatVnd(p.SecurityDeposit)</strong></li>
+                                    <li><i class="bi bi-check-lg text-success me-2 fw-bold"></i>Order prefix <code>T</code> • Local & STD Voice</li>
+                                </ul>
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="button"
+                                        class="btn btn-nx-glass flex-grow-1 btn-view-plan"
+                                        data-plan-id="@p.Id"
+                                        data-plan-name="@p.PlanName"
+                                        data-conn-type="Landline Telephone (Prefix T)"
+                                        data-prefix="T"
+                                        data-sub="@p.SubCategory"
+                                        data-validity="@p.Validity"
+                                        data-base="@p.BaseCharge"
+                                        data-deposit="@p.SecurityDeposit"
+                                        data-details="@p.CallChargeDetails"
+                                        data-hardware="NEXUS Voice Fixed Telephone Handset"
+                                        data-feasibility="Technician inspects local voice copper/fiber pair availability.">
+                                    Estimate
+                                </button>
+                                <a asp-controller="Home" asp-action="Order" asp-route-planId="@p.Id"
+                                   class="btn @(isFeatured ? "btn-nx-primary" : "btn-nx-dark") flex-grow-1 text-center">
+                                    Order Now
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ======================================================================= -->
+<!-- 3. CORPORATE & BULK DISCOUNT ARCHITECTURAL STRIP                        -->
+<!-- ======================================================================= -->
+<section class="nx-bulk-strip mb-5">
+    <div class="row align-items-center gy-4">
+        <div class="col-lg-5">
+            <div class="text-uppercase fw-bold small mb-2" style="color: #fb923c; letter-spacing: 0.08em;">
+                Corporate & Community Schemes
+            </div>
+            <h3 class="fw-bold text-white mb-2">Scale Together, Save Up to 100%</h3>
+            <p class="small text-light opacity-75 mb-0">
+                Direct discounts automatically applied to both <strong>Advance Rental</strong> and <strong>Security Deposit</strong> when ordering multiple connections for offices, schools, or residential clusters.
+            </p>
+        </div>
+        <div class="col-lg-7">
+            <div class="row g-3">
+                <div class="col-6 col-sm-3">
+                    <div class="nx-bulk-tier">
+                        <div class="small text-light opacity-75 mb-1">10 – 15 lines</div>
+                        <div class="fs-3 fw-bold text-white tabular-nums">25%</div>
+                        <div style="font-size: 0.72rem;" class="text-info fw-semibold">Discount</div>
+                    </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                    <div class="nx-bulk-tier">
+                        <div class="small text-light opacity-75 mb-1">16 – 25 lines</div>
+                        <div class="fs-3 fw-bold text-white tabular-nums">50%</div>
+                        <div style="font-size: 0.72rem;" class="text-info fw-semibold">Discount</div>
+                    </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                    <div class="nx-bulk-tier">
+                        <div class="small text-light opacity-75 mb-1">26 – 50 lines</div>
+                        <div class="fs-3 fw-bold text-white tabular-nums">75%</div>
+                        <div style="font-size: 0.72rem;" class="text-warning fw-semibold">Discount</div>
+                    </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                    <div class="nx-bulk-tier highlight">
+                        <div class="small text-light opacity-90 mb-1">Over 50 lines</div>
+                        <div class="fs-3 fw-bold tabular-nums" style="color: #fb923c;">100%</div>
+                        <div style="font-size: 0.72rem;" class="text-white fw-semibold">Waived</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ======================================================================= -->
+<!-- 4. 4-STEP PROVISIONING WORKFLOW                                         -->
+<!-- ======================================================================= -->
+<section class="mb-5" id="processSection">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+        <div>
+            <div class="text-uppercase fw-bold small mb-1 text-primary" style="letter-spacing: 0.08em;">How It Works</div>
+            <h3 class="fw-bold mb-0">From Application to Active Connection in 4 Steps</h3>
+        </div>
+        <a asp-controller="Home" asp-action="Order" class="small fw-bold text-decoration-none" style="color: var(--nx-orange);">
+            Start Application Now &rarr;
+        </a>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6 col-lg-3">
+            <div class="nx-glass p-4 h-100">
+                <div class="step-badge mb-3">01</div>
+                <h6 class="fw-bold mb-2">Online Order (11-Char ID)</h6>
+                <p class="small text-muted mb-0">Submit your plan & address online to receive an instant 11-character Order ID (<code>[B/D/T] + 10 digits</code>).</p>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="nx-glass p-4 h-100">
+                <div class="step-badge mb-3" style="background: #eff6ff; color: var(--nx-blue); border-color: #bfdbfe;">02</div>
+                <h6 class="fw-bold mb-2">Feasibility Survey</h6>
+                <p class="small text-muted mb-0">Regional technicians verify cable distance, port capacity, and landline readiness at your location.</p>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="nx-glass p-4 h-100">
+                <div class="step-badge mb-3" style="background: #ecfdf5; color: var(--nx-green); border-color: #a7f3d0;">03</div>
+                <h6 class="fw-bold mb-2">Modem & 16-Char Account</h6>
+                <p class="small text-muted mb-0">Hardware is assigned from stock and your 16-character Account ID (<code>Type + City + Serial</code>) is activated.</p>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="nx-glass p-4 h-100">
+                <div class="step-badge mb-3" style="background: #f5f3ff; color: #7c3aed; border-color: #ddd6fe;">04</div>
+                <h6 class="fw-bold mb-2">Postpaid Billing</h6>
+                <p class="small text-muted mb-0">Automated monthly statements with corporate discounts and <code>12.24%</code> tax, tracked anytime online.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ======================================================================= -->
+<!-- 5. COMPLETE TARIFF COMPARISON TABLE (COLLAPSIBLE & FILTERABLE)          -->
+<!-- ======================================================================= -->
+<section class="nx-glass p-4 mb-5" id="priceTableSection">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h5 class="fw-bold mb-1">All Service Plans &amp; Tariffs</h5>
+            <span class="small text-muted">Complete side-by-side comparison of all @Model.Plans.Count active NEXUS plans</span>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="nx-tariff-filter-group" id="tariffFilterGroup">
+                <button type="button" class="nx-tariff-filter-btn active" data-filter="all">All (@Model.Plans.Count)</button>
+                <button type="button" class="nx-tariff-filter-btn" data-filter="Broadband">Broadband (@broadbandPlans.Count)</button>
+                <button type="button" class="nx-tariff-filter-btn" data-filter="DialUp">Dial-Up (@dialupPlans.Count)</button>
+                <button type="button" class="nx-tariff-filter-btn" data-filter="Landline">Landline (@landlinePlans.Count)</button>
+            </div>
+            <button class="btn btn-sm btn-nx-glass text-nowrap" type="button" data-bs-toggle="collapse" data-bs-target="#fullComparisonTable">
+                <i class="bi bi-chevron-expand me-1"></i>Toggle Table
+            </button>
+        </div>
+    </div>
+
+    <div class="collapse show" id="fullComparisonTable">
+        <div class="table-responsive">
+            <table class="table nx-table align-middle small" id="nxTariffTable">
+                <thead>
+                    <tr>
+                        <th style="width: 135px;">Service</th>
+                        <th style="min-width: 230px;">Plan Name</th>
+                        <th style="min-width: 130px;">Category</th>
+                        <th style="width: 125px;">Validity</th>
+                        <th style="width: 145px;" class="text-end">Base Tariff</th>
+                        <th style="min-width: 260px;">Specifications</th>
+                        <th style="width: 120px;" class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model.Plans)
+                    {
+                        var (letter, typeLabel, pillClass) = p.ConnectionType switch
+                        {
+                            NexusFpt.Models.ConnectionType.Broadband => ("B", "Broadband", "is-broadband"),
+                            NexusFpt.Models.ConnectionType.DialUp => ("D", "Dial-Up", "is-dialup"),
+                            _ => ("T", "Landline", "is-landline")
+                        };
+                        <tr data-conn-type="@p.ConnectionType">
+                            <td>
+                                <span class="nx-type-pill @pillClass notranslate">
+                                    <span class="nx-type-letter">@letter</span>
+                                    <span>@typeLabel</span>
+                                </span>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark" style="line-height: 1.35;">@p.PlanName</div>
+                            </td>
+                            <td class="text-secondary fw-medium">@p.SubCategory</td>
+                            <td>
+                                <span class="nx-tariff-validity">@p.Validity</span>
+                            </td>
+                            <td class="text-end nx-tariff-price-cell">
+                                <div class="nx-tariff-price-main">@NexusBusinessRules.FormatVnd(p.BaseCharge)</div>
+                                <div class="nx-tariff-price-sub">Deposit: @NexusBusinessRules.FormatVnd(p.SecurityDeposit)</div>
+                            </td>
+                            <td class="text-muted" style="line-height: 1.48; max-width: 340px;">@p.CallChargeDetails</td>
+                            <td class="text-end">
+                                <a asp-controller="Home" asp-action="Order" asp-route-planId="@p.Id"
+                                   class="nx-tariff-order-btn">
+                                    <span>Order</span>
+                                    <i class="bi bi-arrow-right"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<script>
+    (function () {
+        const filterBtns = document.querySelectorAll('#tariffFilterGroup .nx-tariff-filter-btn');
+        const rows = document.querySelectorAll('#nxTariffTable tbody tr');
+        filterBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                filterBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const filter = btn.getAttribute('data-filter');
+                rows.forEach(row => {
+                    const type = row.getAttribute('data-conn-type');
+                    row.style.display = (filter === 'all' || type === filter) ? '' : 'none';
+                });
+            });
+        });
+    })();
+</script>
+
+<!-- ======================================================================= -->
+<!-- 6. FAQ & CUSTOMER REVIEWS (CLEAN 2-COLUMN EDITORIAL LAYOUT)             -->
+<!-- ======================================================================= -->
+<section class="row g-4" id="faqSection">
+    <div class="col-lg-6">
+        <div class="nx-glass p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="text-uppercase fw-bold small text-primary mb-1" style="letter-spacing: 0.08em;">Support</div>
+                <h4 class="fw-bold mb-3">Frequently Asked Questions</h4>
+
+                <div class="accordion nx-faq" id="nexusFaqAccordion">
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                                How do the 11-char Order ID and 16-char Account ID work?
+                            </button>
+                        </h2>
+                        <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#nexusFaqAccordion">
+                            <div class="accordion-body px-1 pt-0 pb-3 small text-muted">
+                                An <strong>11-character Order ID</strong> (e.g. <code>B0000000001</code>) is issued immediately upon application. Once technicians complete installation, your <strong>16-character Account ID</strong> (e.g. <code>B028000000000001</code> = Prefix + 3-digit City Code + 12-digit serial) is activated for billing.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                                What are the refundable Security Deposit rates?
+                            </button>
+                        </h2>
+                        <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#nexusFaqAccordion">
+                            <div class="accordion-body px-1 pt-0 pb-3 small text-muted">
+                                Standard refundable hardware deposits: <strong>Broadband (B): 500.000 ₫</strong>, <strong>Dial-Up (D): 325.000 ₫</strong>, and <strong>Landline (T): 250.000 ₫</strong>.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                                How do corporate bulk discounts apply?
+                            </button>
+                        </h2>
+                        <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#nexusFaqAccordion">
+                            <div class="accordion-body px-1 pt-0 pb-3 small text-muted">
+                                Orders of <strong>10–15 lines</strong> receive <code>25%</code> off, <strong>16–25 lines</strong> receive <code>50%</code> off, <strong>26–50 lines</strong> receive <code>75%</code> off, and <strong>over 50 lines</strong> receive <code>100%</code> off initial rental and deposit.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-4 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                <span class="text-muted"><i class="bi bi-shop text-primary me-1"></i>Serving <strong>@Model.RetailShops.Count</strong> Merged Provinces & Cities Nationwide</span>
+                <a asp-controller="Home" asp-action="Order" class="fw-bold text-decoration-none" style="color: var(--nx-orange);">Place Order &rarr;</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="nx-glass p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="text-uppercase fw-bold small text-primary mb-1" style="letter-spacing: 0.08em;">Customer Voice</div>
+                <h4 class="fw-bold mb-3">Reviews & Feedback</h4>
+
+                <div class="d-flex flex-column gap-3 mb-4">
+                    @foreach (var fb in Model.RecentFeedbacks.Take(2))
+                    {
+                        <div class="p-3 rounded-3 bg-light border">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <strong class="small text-dark">@fb.CustomerName</strong>
+                                <span class="text-warning small">@(new string('★', fb.Rating))</span>
+                            </div>
+                            <div class="small text-muted">@fb.Content</div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <form asp-action="SubmitFeedback" method="post" class="pt-3 border-top">
+                @Html.AntiForgeryToken()
+                <div class="small fw-bold text-dark mb-2">Leave a review or question</div>
+                <div class="row g-2 mb-2">
+                    <div class="col-5">
+                        <input type="text" name="customerName" class="form-control form-control-sm" value="@loggedInCustomerName" required placeholder="Your Name *" />
+                    </div>
+                    <div class="col-4">
+                        <input type="text" name="subject" class="form-control form-control-sm" value="Service Feedback" required placeholder="Subject *" />
+                    </div>
+                    <div class="col-3">
+                        <select name="rating" class="form-select form-select-sm">
+                            <option value="5">5 ★</option>
+                            <option value="4">4 ★</option>
+                            <option value="3">3 ★</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="d-flex gap-2">
+                    <input type="text" name="content" class="form-control form-control-sm" required placeholder="Share your experience with NEXUS TELECOM..." />
+                    <button type="submit" class="btn btn-sm btn-nx-dark px-3 flex-shrink-0">Send</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</section>
+
+<!-- ======================================================================= -->
+<!-- PLAN DETAIL & COST SIMULATOR MODAL                                      -->
+<!-- ======================================================================= -->
+<div class="modal fade" id="planDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+            <div class="modal-header text-white p-4" style="background: var(--nx-navy);">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-light text-dark fw-bold" id="mdlConnType">Broadband Fiber</span>
+                        <span class="badge bg-primary" id="mdlSubCategory">Unlimited</span>
+                        <span class="badge bg-secondary" id="mdlPrefixBadge">Prefix: B</span>
+                    </div>
+                    <h5 class="modal-title fw-bold text-white mb-0" id="mdlPlanName">High-Speed Broadband Plan</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body p-4 bg-white text-dark">
+                <div class="row g-4">
+                    <div class="col-md-6">
+                        <h6 class="fw-bold mb-2">1. Plan Details & Hardware</h6>
+                        <p class="small text-muted mb-3" id="mdlDetails"></p>
+
+                        <div class="p-3 rounded-3 bg-light border mb-3 small">
+                            <div class="d-flex justify-content-between py-1 border-bottom">
+                                <span class="text-muted">Validity Cycle</span>
+                                <strong class="text-dark" id="mdlValidity">1 Month</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 border-bottom">
+                                <span class="text-muted">Base Tariff</span>
+                                <strong class="text-dark tabular-nums" id="mdlBasePrice">350.000 ₫</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 border-bottom">
+                                <span class="text-muted">Refundable Deposit</span>
+                                <strong class="text-dark tabular-nums" id="mdlDeposit">500.000 ₫</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1">
+                                <span class="text-muted">Service Tax</span>
+                                <strong class="text-dark">12.24%</strong>
+                            </div>
+                        </div>
+
+                        <div class="small mb-2">
+                            <strong class="text-dark">Equipment:</strong>
+                            <span class="text-muted" id="mdlHardware"></span>
+                        </div>
+                        <div class="small">
+                            <strong class="text-dark">Feasibility:</strong>
+                            <span class="text-muted" id="mdlFeasibility"></span>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="p-3 rounded-4 h-100 d-flex flex-column justify-content-between bg-light border">
+                            <div>
+                                <h6 class="fw-bold mb-2">2. Interactive Cost Simulator</h6>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold d-flex justify-content-between mb-1">
+                                        <span>Number of Connections</span>
+                                        <span class="badge bg-dark" id="mdlConnCountBadge">1 line</span>
+                                    </label>
+                                    <input type="range" class="form-range" id="mdlConnSlider" min="1" max="60" value="1" />
+                                </div>
+
+                                <div class="small bg-white p-3 rounded-3 border">
+                                    <div class="d-flex justify-content-between mb-1">
+                                        <span class="text-muted">Rental (<span id="mdlCalcLines1">1</span> lines)</span>
+                                        <strong class="font-monospace" id="mdlCalcRental">0 ₫</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-1">
+                                        <span class="text-muted">Deposit (<span id="mdlCalcLines2">1</span> lines)</span>
+                                        <strong class="font-monospace" id="mdlCalcDeposit">0 ₫</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-1">
+                                        <span class="text-success fw-semibold">Bulk Discount (<span id="mdlCalcDiscPercent">0%</span>)</span>
+                                        <strong class="text-success font-monospace" id="mdlCalcDiscount">-0 ₫</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2 pb-2 border-bottom">
+                                        <span class="text-muted">Service Tax (12.24%)</span>
+                                        <strong class="font-monospace" id="mdlCalcTax">0 ₫</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="fw-bold text-dark">ESTIMATED TOTAL</span>
+                                        <span class="fs-5 fw-bold tabular-nums" style="color: var(--nx-orange);" id="mdlCalcTotal">0 ₫</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="button" id="btnConfirmSelectFromModal" class="btn btn-nx-primary w-100 py-2 mt-3">
+                                Proceed to Order This Plan <i class="bi bi-arrow-right ms-1"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let currentModalPlanId = null;
+        let currentModalBase = 0;
+        let currentModalDeposit = 0;
+
+        function formatVndJs(amount) {
+            return Math.round(amount).toLocaleString('vi-VN') + ' ₫';
+        }
+
+        function getDiscountPercent(lines) {
+            if (lines > 50) return 100;
+            if (lines > 25) return 75;
+            if (lines > 15) return 50;
+            if (lines >= 10) return 25;
+            return 0;
+        }
+
+        function updateModalCalculator() {
+            const lines = parseInt(document.getElementById('mdlConnSlider').value || '1', 10);
+            document.getElementById('mdlConnCountBadge').textContent = `${lines} ${lines === 1 ? 'line' : 'lines'}`;
+            document.getElementById('mdlCalcLines1').textContent = lines;
+            document.getElementById('mdlCalcLines2').textContent = lines;
+
+            const discPercent = getDiscountPercent(lines);
+            const rental = currentModalBase * lines;
+            const deposit = currentModalDeposit * lines;
+            const discount = Math.round((rental + deposit) * (discPercent / 100.0));
+            const subTotal = Math.max(0, rental + deposit - discount);
+            const tax = Math.round(subTotal * 0.1224);
+            const total = subTotal + tax;
+
+            document.getElementById('mdlCalcRental').textContent = formatVndJs(rental);
+            document.getElementById('mdlCalcDeposit').textContent = formatVndJs(deposit);
+            document.getElementById('mdlCalcDiscPercent').textContent = `${discPercent}%`;
+            document.getElementById('mdlCalcDiscount').textContent = `-${formatVndJs(discount)}`;
+            document.getElementById('mdlCalcTax').textContent = formatVndJs(tax);
+            document.getElementById('mdlCalcTotal').textContent = formatVndJs(total);
+        }
+
+        document.querySelectorAll('.btn-view-plan').forEach(btn => {
+            btn.addEventListener('click', function () {
+                currentModalPlanId = this.getAttribute('data-plan-id');
+                currentModalBase = parseFloat(this.getAttribute('data-base') || '0');
+                currentModalDeposit = parseFloat(this.getAttribute('data-deposit') || '0');
+
+                document.getElementById('mdlPlanName').textContent = this.getAttribute('data-plan-name');
+                document.getElementById('mdlConnType').textContent = this.getAttribute('data-conn-type');
+                document.getElementById('mdlSubCategory').textContent = this.getAttribute('data-sub');
+                document.getElementById('mdlPrefixBadge').textContent = `Prefix: ${this.getAttribute('data-prefix')}`;
+                document.getElementById('mdlValidity').textContent = this.getAttribute('data-validity');
+                document.getElementById('mdlBasePrice').textContent = formatVndJs(currentModalBase);
+                document.getElementById('mdlDeposit').textContent = formatVndJs(currentModalDeposit);
+                document.getElementById('mdlDetails').textContent = this.getAttribute('data-details');
+                document.getElementById('mdlHardware').textContent = this.getAttribute('data-hardware');
+                document.getElementById('mdlFeasibility').textContent = this.getAttribute('data-feasibility');
+
+                document.getElementById('mdlConnSlider').value = 1;
+                updateModalCalculator();
+
+                const modalEl = document.getElementById('planDetailModal');
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            });
+        });
+
+        document.getElementById('mdlConnSlider')?.addEventListener('input', updateModalCalculator);
+
+        document.getElementById('btnConfirmSelectFromModal')?.addEventListener('click', function () {
+            const sliderVal = document.getElementById('mdlConnSlider').value || 1;
+            if (currentModalPlanId) {
+                window.location.href = `/Home/Order?planId=${currentModalPlanId}&connections=${sliderVal}`;
+            } else {
+                window.location.href = `/Home/Order`;
+            }
+        });
+    </script>
+}

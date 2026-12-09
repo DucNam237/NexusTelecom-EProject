@@ -1,0 +1,106 @@
+@model NexusFpt.Models.PortalDashboardViewModel
+@using NexusFpt.Services
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Executive Network Overview & Analytics";
+    decimal totalBilled = Model.Bills.Sum(b => b.TotalAmount);
+    decimal totalCollected = Model.Bills.Sum(b => b.PaidAmount);
+}
+
+<!-- 4 Executive KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6 col-xl-3">
+        <div class="nx-glass p-4 border-start border-4 border-primary">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-muted fw-bold">TOTAL BILLED REVENUE</span>
+                <i class="bi bi-cash-stack fs-4 text-primary"></i>
+            </div>
+            <div class="fs-4 fw-bold text-dark">@NexusBusinessRules.FormatVnd(totalBilled)</div>
+            <div class="small text-success fw-semibold mt-1">Collected: @NexusBusinessRules.FormatVnd(totalCollected)</div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="nx-glass p-4 border-start border-4 border-success">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-muted fw-bold">PLANS & RETAIL OUTLETS</span>
+                <i class="bi bi-tags-fill fs-4 text-success"></i>
+            </div>
+            <div class="fs-4 fw-bold text-dark">@Model.Plans.Count Service Plans</div>
+            <div class="small text-primary fw-semibold mt-1">@Model.Shops.Count Nationwide Outlets</div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="nx-glass p-4 border-start border-4 border-warning">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-muted fw-bold">HARDWARE INVENTORY</span>
+                <i class="bi bi-router-fill fs-4 text-warning"></i>
+            </div>
+            <div class="fs-4 fw-bold text-dark">@Model.Equipments.Sum(e => e.StockQuantity) Units</div>
+            <div class="small text-muted fw-semibold mt-1">From @Model.Vendors.Count Hardware Vendors</div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="nx-glass p-4 border-start border-4 border-danger">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-muted fw-bold">USERS & SUBSCRIBERS</span>
+                <i class="bi bi-people-fill fs-4 text-danger"></i>
+            </div>
+            <div class="fs-4 fw-bold text-dark">@Model.Employees.Count Accounts</div>
+            <div class="small text-muted fw-semibold mt-1">@Model.Orders.Count Orders • @Model.Accounts.Count Active Contracts</div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Orders & Customer Feedback -->
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="nx-glass p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                <h5 class="fw-bold text-dark mb-0"><i class="bi bi-activity text-primary me-2"></i>Recent Service Orders & Connections</h5>
+                <a asp-action="Plans" class="btn btn-sm btn-nx-glass">Manage Service Plans</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table nx-table align-middle small">
+                    <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Customer</th>
+                            <th>Service Plan</th>
+                            <th>Retail Outlet</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var o in Model.Orders.Take(6))
+                        {
+                            <tr>
+                                <td><span class="nx-code">@o.OrderCode</span></td>
+                                <td class="fw-bold">@o.CustomerName</td>
+                                <td>@o.ServicePlan?.PlanName</td>
+                                <td>[@o.RetailShop?.CityCode] @o.RetailShop?.CityName</td>
+                                <td><span class="badge bg-primary-subtle text-primary">@o.Status</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="nx-glass p-4 h-100">
+            <h5 class="fw-bold text-dark mb-3"><i class="bi bi-chat-heart-fill text-danger me-2"></i>Recent Customer Feedback</h5>
+            @foreach (var fb in Model.Feedbacks.Take(5))
+            {
+                <div class="p-3 rounded-3 bg-light border mb-3 small">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="text-dark">@fb.CustomerName (@fb.PhoneOrAccountCode)</strong>
+                        <span class="text-warning">@(new string('★', fb.Rating))</span>
+                    </div>
+                    <div class="text-primary fw-bold mb-1">@fb.Subject</div>
+                    <div class="text-muted">@fb.Content</div>
+                </div>
+            }
+        </div>
+    </div>
+</div>

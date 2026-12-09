@@ -1,0 +1,140 @@
+@model List<NexusFpt.Models.ServicePlan>
+@using NexusFpt.Services
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Manage Service Plans & Tariffs";
+}
+
+<div class="row g-4">
+    <!-- Left Column: Add New Service Plan -->
+    <div class="col-xl-4">
+        <div class="nx-glass p-4">
+            <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom">
+                <i class="bi bi-plus-circle-fill text-primary me-2"></i>Add New Service Plan
+            </h5>
+            <form asp-action="CreatePlan" method="post">
+                @Html.AntiForgeryToken()
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Plan Name *</label>
+                    <input type="text" name="planName" class="form-control" required placeholder="e.g. NEXUS Fiber Pro 256Kbps..." />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Connection Type (Auto-assigns Deposit) *</label>
+                    <select name="connectionType" class="form-select">
+                        <option value="Broadband">Broadband Fiber (Deposit 500.000 ₫)</option>
+                        <option value="DialUp">Dial-Up Internet (Deposit 325.000 ₫)</option>
+                        <option value="Landline">Landline Telephone (Deposit 250.000 ₫)</option>
+                    </select>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Sub-Category</label>
+                        <input type="text" name="subCategory" class="form-control" value="Unlimited" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Validity / Cycle</label>
+                        <input type="text" name="validity" class="form-control" value="1 Month" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Base Tariff (VND) *</label>
+                    <input type="number" step="5000" name="baseCharge" class="form-control" value="250000" required />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Usage / Call Rate Details</label>
+                    <textarea name="callChargeDetails" class="form-control" rows="2" placeholder="Enter plan bandwidth or call rate details..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-nx-primary w-100">
+                    <i class="bi bi-save me-1"></i>Save New Service Plan
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right Column: Search, Update & Toggle Plans -->
+    <div class="col-xl-8">
+        <div class="nx-glass p-4">
+            <form asp-action="Plans" method="get" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Search by Plan Name</label>
+                    <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Enter plan keyword..." />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">Filter by Connection Type</label>
+                    <select name="type" class="form-select form-select-sm">
+                        <option value="">-- All Connection Types --</option>
+                        <option value="Broadband" selected="@(ViewBag.SelectedType == NexusFpt.Models.ConnectionType.Broadband)">Broadband (B)</option>
+                        <option value="DialUp" selected="@(ViewBag.SelectedType == NexusFpt.Models.ConnectionType.DialUp)">Dial-Up (D)</option>
+                        <option value="Landline" selected="@(ViewBag.SelectedType == NexusFpt.Models.ConnectionType.Landline)">Landline (T)</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-sm btn-nx-primary w-100"><i class="bi bi-search"></i> Filter</button>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table nx-table align-middle small">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Plan Name, Validity & Base Tariff</th>
+                            <th>Tariff</th>
+                            <th>Deposit</th>
+                            <th>Status</th>
+                            <th>Delete</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in Model)
+                        {
+                            <tr>
+                                <td><span class="nx-code">@p.ConnectionType</span></td>
+                                <td>
+                                    <form asp-action="UpdatePlan" method="post" class="row g-1 align-items-center">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@p.Id" />
+                                        <div class="col-12">
+                                            <input type="text" name="planName" value="@p.PlanName" class="form-control form-control-sm fw-bold" />
+                                        </div>
+                                        <div class="col-5">
+                                            <input type="text" name="validity" value="@p.Validity" class="form-control form-control-sm" />
+                                        </div>
+                                        <div class="col-4">
+                                            <input type="number" step="5000" name="baseCharge" value="@p.BaseCharge" class="form-control form-control-sm" />
+                                        </div>
+                                        <div class="col-3">
+                                            <button type="submit" class="btn btn-sm btn-nx-glass w-100">Save</button>
+                                        </div>
+                                        <input type="hidden" name="callChargeDetails" value="@p.CallChargeDetails" />
+                                    </form>
+                                </td>
+                                <td class="fw-bold text-primary">@NexusBusinessRules.FormatVnd(p.BaseCharge)</td>
+                                <td>@NexusBusinessRules.FormatVnd(p.SecurityDeposit)</td>
+                                <td>
+                                    @if (p.IsActive)
+                                    {
+                                        <span class="badge bg-success">Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Hidden</span>
+                                    }
+                                </td>
+                                <td>
+                                    <form asp-action="DeletePlan" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@p.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

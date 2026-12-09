@@ -1,0 +1,144 @@
+@model List<NexusFpt.Models.Equipment>
+@using NexusFpt.Services
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Manage Equipment Stock & Hardware Vendors";
+    var vendors = ViewBag.Vendors as List<NexusFpt.Models.Vendor> ?? new();
+}
+
+<div class="row g-4">
+    <!-- Left Column: Add Equipment & Add Vendor -->
+    <div class="col-xl-4 d-flex flex-column gap-4">
+        <div class="nx-glass p-4">
+            <h6 class="fw-bold text-dark mb-3 pb-2 border-bottom">
+                <i class="bi bi-router-fill text-primary me-2"></i>1. Add New Equipment to Stock
+            </h6>
+            <form asp-action="CreateEquipment" method="post">
+                @Html.AntiForgeryToken()
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Equipment Name *</label>
+                    <input type="text" name="equipmentName" class="form-control form-control-sm" required placeholder="e.g. NEXUS Wi-Fi 6 Gateway..." />
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Category</label>
+                        <select name="category" class="form-select form-select-sm">
+                            <option value="Modem">Modem</option>
+                            <option value="Router">Router</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Initial Quantity</label>
+                        <input type="number" name="stockQuantity" class="form-control form-control-sm" value="20" min="0" />
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Unit Price (VND) *</label>
+                    <input type="number" step="10000" name="unitPrice" class="form-control form-control-sm" value="450000" required />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Hardware Vendor *</label>
+                    <select name="vendorId" class="form-select form-select-sm" required>
+                        @foreach (var v in vendors)
+                        {
+                            <option value="@v.Id">@v.VendorName</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-sm btn-nx-primary w-100">Add Equipment</button>
+            </form>
+        </div>
+
+        <div class="nx-glass p-4">
+            <h6 class="fw-bold text-dark mb-3 pb-2 border-bottom">
+                <i class="bi bi-building-add text-success me-2"></i>2. Register Hardware Vendor
+            </h6>
+            <form asp-action="CreateVendor" method="post">
+                @Html.AntiForgeryToken()
+                <div class="mb-2">
+                    <input type="text" name="vendorName" class="form-control form-control-sm" required placeholder="Vendor Company Name *" />
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <input type="text" name="contactPerson" class="form-control form-control-sm" placeholder="Contact Person" />
+                    </div>
+                    <div class="col-6">
+                        <input type="text" name="phone" class="form-control form-control-sm" placeholder="Phone Number" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <input type="text" name="address" class="form-control form-control-sm" placeholder="Vendor Address" />
+                </div>
+                <button type="submit" class="btn btn-sm btn-nx-glass w-100">Save Vendor</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right Column: Stock Inventory & Vendor List -->
+    <div class="col-xl-8 d-flex flex-column gap-4">
+        <div class="nx-glass p-4">
+            <h5 class="fw-bold text-dark mb-3">Current Hardware Inventory & Stock Levels</h5>
+            <div class="table-responsive">
+                <table class="table nx-table align-middle small">
+                    <thead>
+                        <tr>
+                            <th>Equipment Name</th>
+                            <th>Category</th>
+                            <th>Vendor</th>
+                            <th>Unit Price</th>
+                            <th>In Stock</th>
+                            <th>Restock</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var eq in Model)
+                        {
+                            <tr>
+                                <td class="fw-bold">@eq.EquipmentName</td>
+                                <td><span class="badge bg-secondary">@eq.Category</span></td>
+                                <td>@eq.Vendor?.VendorName</td>
+                                <td class="fw-semibold text-primary">@NexusBusinessRules.FormatVnd(eq.UnitPrice)</td>
+                                <td><span class="nx-code">@eq.StockQuantity units</span></td>
+                                <td>
+                                    <form asp-action="RestockEquipment" method="post" class="d-flex gap-1">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="equipmentId" value="@eq.Id" />
+                                        <input type="number" name="addQuantity" value="10" min="1" class="form-control form-control-sm" style="width:70px;" />
+                                        <button type="submit" class="btn btn-sm btn-nx-primary py-1 px-2">+Add</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="nx-glass p-4">
+            <h5 class="fw-bold text-dark mb-3">Registered Hardware Vendors</h5>
+            <div class="table-responsive">
+                <table class="table nx-table align-middle small">
+                    <thead>
+                        <tr>
+                            <th>Vendor Name</th>
+                            <th>Contact Person</th>
+                            <th>Phone</th>
+                            <th>Address</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var v in vendors)
+                        {
+                            <tr>
+                                <td class="fw-bold text-primary">@v.VendorName</td>
+                                <td>@v.ContactPerson</td>
+                                <td>@v.Phone</td>
+                                <td>@v.Address</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

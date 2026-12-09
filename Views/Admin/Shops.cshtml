@@ -1,0 +1,74 @@
+@model List<NexusFpt.Models.RetailShop>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Manage Retail Outlets & 3-Digit City Codes";
+}
+
+<div class="row g-4">
+    <div class="col-xl-4">
+        <div class="nx-glass p-4">
+            <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom">
+                <i class="bi bi-shop text-success me-2"></i>Add New Retail Outlet
+            </h5>
+            <form asp-action="CreateShop" method="post">
+                @Html.AntiForgeryToken()
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Outlet Name *</label>
+                    <input type="text" name="shopName" class="form-control" required placeholder="e.g. NEXUS Retail Hub — Hai Phong..." />
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-7">
+                        <label class="form-label small fw-bold">Province / City *</label>
+                        <input type="text" name="cityName" class="form-control" required placeholder="Hai Phong" />
+                    </div>
+                    <div class="col-5">
+                        <label class="form-label small fw-bold">3-Digit City Code *</label>
+                        <input type="text" name="cityCode" maxlength="3" class="form-control font-monospace" required placeholder="022" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Detailed Address *</label>
+                    <input type="text" name="address" class="form-control" required placeholder="Street, Ward, Province/City..." />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Contact Phone</label>
+                    <input type="text" name="contactPhone" class="form-control" value="1800 9988" />
+                </div>
+                <button type="submit" class="btn btn-nx-primary w-100">
+                    <i class="bi bi-plus-circle me-1"></i>Add Retail Outlet
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-xl-8">
+        <div class="nx-glass p-4">
+            <h5 class="fw-bold text-dark mb-3">Nationwide Retail Outlets (@Model.Count Outlets)</h5>
+            <div class="table-responsive">
+                <table class="table nx-table align-middle small">
+                    <thead>
+                        <tr>
+                            <th>City Code (3 Digits)</th>
+                            <th>Province / City</th>
+                            <th>Retail Outlet Name</th>
+                            <th>Address</th>
+                            <th>Contact Phone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model)
+                        {
+                            <tr>
+                                <td><span class="nx-code fs-6">@s.CityCode</span></td>
+                                <td class="fw-bold">@s.CityName</td>
+                                <td class="fw-semibold text-primary">@s.ShopName</td>
+                                <td>@s.Address</td>
+                                <td>@s.ContactPhone</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,313 @@
+@model NexusFpt.Models.TrackSearchViewModel
+@using NexusFpt.Services
+@{
+    ViewData["Title"] = "Track Order, Connection Account & Monthly Bills";
+}
+
+<!-- 5-CRITERIA ADVANCED SEARCH -->
+<div class="nx-glass p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <span class="text-primary small fw-bold text-uppercase">5-CRITERIA ADVANCED SEARCH</span>
+            <h4 class="fw-bold text-dark mb-0">Track Order Status, 16-Digit Account & Monthly Bills</h4>
+        </div>
+        <div class="small text-muted">
+            Sample IDs:
+            <a asp-action="Track" asp-route-searchCode="B0000000001" class="nx-code text-decoration-none ms-1">B0000000001</a>
+            <a asp-action="Track" asp-route-searchCode="D0000000002" class="nx-code text-decoration-none ms-1">D0000000002</a>
+            <a asp-action="Track" asp-route-searchCode="B028000000000001" class="nx-code-violet text-decoration-none ms-1">B028000000000001</a>
+        </div>
+    </div>
+
+    <form asp-action="Track" method="get" class="row g-3 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">1. Order ID (11 chars) / Account ID (16 chars)</label>
+            <input type="text" name="searchCode" value="@Model.SearchCode" class="form-control form-control-sm" placeholder="B0000000001..." />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">2. Customer / Organization Name</label>
+            <input type="text" name="customerName" value="@Model.CustomerName" class="form-control form-control-sm" placeholder="Enter customer name..." />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">3. Contact Phone</label>
+            <input type="text" name="phone" value="@Model.Phone" class="form-control form-control-sm" placeholder="0909..." />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">4. Connection Type</label>
+            <select name="connectionType" class="form-select form-select-sm">
+                <option value="">All Services</option>
+                <option value="Broadband" selected="@(Model.ConnectionType == NexusFpt.Models.ConnectionType.Broadband)">Broadband (B)</option>
+                <option value="DialUp" selected="@(Model.ConnectionType == NexusFpt.Models.ConnectionType.DialUp)">Dial-Up (D)</option>
+                <option value="Landline" selected="@(Model.ConnectionType == NexusFpt.Models.ConnectionType.Landline)">Landline (T)</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-sm btn-nx-primary w-100 py-2">
+                <i class="bi bi-search me-1"></i>Search Now
+            </button>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">5. Application Date From</label>
+            <input type="date" name="fromDate" value="@Model.FromDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">Application Date To</label>
+            <input type="date" name="toDate" value="@Model.ToDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-6 text-md-end">
+            <a asp-action="Track" class="btn btn-sm btn-nx-glass">Reset & Show Recent Records</a>
+        </div>
+    </form>
+</div>
+
+@if (!Model.MatchedOrders.Any())
+{
+    <div class="nx-glass p-5 text-center">
+        <i class="bi bi-search display-5 text-muted mb-3 d-block"></i>
+        <h5 class="text-dark fw-bold">No matching Service Order or Connection Account found</h5>
+        <p class="small text-muted mb-0">Please check your Order ID, Account ID, or enter the Contact Phone Number used during registration.</p>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-4">
+        @foreach (var order in Model.MatchedOrders)
+        {
+            var acc = order.ConnectionAccount;
+            <div class="nx-glass p-4">
+                <div class="row g-4 align-items-stretch">
+                    <!-- Left Column: Digital Contract Card -->
+                    <div class="col-lg-5">
+                        @if (acc != null)
+                        {
+                            <div class="digital-contract-card h-100 d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start mb-4">
+                                        <div>
+                                            <div class="small text-warning fw-bold" style="letter-spacing: 0.08em;">NEXUS TELECOM DIGITAL CONTRACT</div>
+                                            <div class="small text-light opacity-75">Customer ID (10 digits): <span class="font-monospace fw-bold text-white">@acc.CustomerPin</span></div>
+                                        </div>
+                                        <div class="digital-chip"></div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <div class="small text-light opacity-75 mb-1">ACCOUNT ID (16 CHARACTERS)</div>
+                                        <div class="fs-4 fw-bold font-monospace text-white">
+                                            <span class="text-warning">@acc.AccountCode.Substring(0, 1)</span><span class="text-info">@acc.AccountCode.Substring(1, 3)</span><span>@acc.AccountCode.Substring(4)</span>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 0.75rem; color: #e2e8f0;">
+                                            <span><strong class="text-warning">@acc.AccountCode.Substring(0, 1)</strong>: @order.ServicePlan?.ConnectionType</span> •
+                                            <span><strong class="text-info">@acc.AccountCode.Substring(1, 3)</strong>: @order.RetailShop?.CityName City Code</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="pt-3 border-top border-light border-opacity-25 d-flex justify-content-between align-items-end">
+                                    <div>
+                                        <div class="small text-light opacity-75">SUBSCRIBER</div>
+                                        <div class="fw-bold text-white">@order.CustomerName</div>
+                                        <div class="small text-warning mt-1">
+                                            <i class="bi bi-router me-1"></i>@(acc.Equipment?.EquipmentName ?? "NEXUS Gateway Modem")
+                                        </div>
+                                    </div>
+                                    <div class="text-end">
+                                        @if (acc.Status == NexusFpt.Models.ConnectionStatus.Active)
+                                        {
+                                            <span class="badge bg-success px-3 py-2">
+                                                <span class="pulse-dot me-1"></span>ACTIVE
+                                            </span>
+                                        }
+                                        else if (acc.Status == NexusFpt.Models.ConnectionStatus.TemporarilyInactive)
+                                        {
+                                            <span class="badge bg-warning text-dark px-3 py-2">TEMPORARILY INACTIVE</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger px-3 py-2">PERMANENTLY INACTIVE</span>
+                                        }
+                                        @if (acc.DiscountPercent > 0)
+                                        {
+                                            <div class="small text-warning fw-bold mt-1">Bulk Discount: -@acc.DiscountPercent%</div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="p-4 rounded-4 h-100 d-flex flex-column justify-content-between bg-light border border-2 border-warning">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center mb-3">
+                                        <span class="nx-code">ORDER ID: @order.OrderCode</span>
+                                        <span class="badge bg-warning text-dark">@order.Status</span>
+                                    </div>
+                                    <h5 class="fw-bold text-dark mb-1">@order.CustomerName</h5>
+                                    <p class="small text-muted mb-3"><i class="bi bi-geo-alt-fill text-danger me-1"></i>@order.InstallationAddress</p>
+
+                                    <div class="p-3 rounded-3 bg-white border mb-3">
+                                        <div class="small text-muted mb-1">Technical Feasibility Survey Note:</div>
+                                        <div class="small text-primary fw-bold">@order.TechnicalNote</div>
+                                    </div>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                                    @if (order.Status == NexusFpt.Models.OrderStatus.AwaitingStaffConfirmation)
+                                    {
+                                        <span class="small text-success fw-semibold"><i class="bi bi-telephone-inbound me-1"></i>Eligible! Waiting for Retail Staff phone confirmation</span>
+                                        <a asp-controller="Auth" asp-action="QuickLogin" asp-route-username="vpgd" class="btn btn-sm btn-nx-primary">
+                                            Retail Staff Portal <i class="bi bi-arrow-right"></i>
+                                        </a>
+                                    }
+                                    else if (order.Status == NexusFpt.Models.OrderStatus.NotFeasible)
+                                    {
+                                        <span class="small text-danger fw-semibold"><i class="bi bi-x-circle me-1"></i>Area lacks infrastructure or canceled</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-primary fw-semibold">Confirmed by Staff — Forwarded to Technical Team</span>
+                                        <a asp-controller="Auth" asp-action="QuickLogin" asp-route-username="kythuat" class="btn btn-sm btn-nx-primary">
+                                            Technical Staff Portal <i class="bi bi-arrow-right"></i>
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Right Column: Plan Details, Change Plan / Contact & Monthly Bills -->
+                    <div class="col-lg-7 d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="text-muted small">Order ID (11 chars):</span>
+                                    <span class="nx-code">@order.OrderCode</span>
+                                    <span class="badge bg-primary-subtle text-primary ms-2">@order.NumberOfConnections connections</span>
+                                </div>
+                                <button class="btn btn-sm btn-nx-glass py-1 px-2" type="button" data-bs-toggle="collapse" data-bs-target="#editOrder-@order.Id">
+                                    <i class="bi bi-pencil-square me-1"></i>Change Plan / Edit Contact
+                                </button>
+                            </div>
+
+                            <!-- Customer Self-Service Contact & Plan Change Form -->
+                            <div class="collapse mb-3" id="editOrder-@order.Id">
+                                <div class="p-3 rounded-3 bg-light border">
+                                    <h6 class="fw-bold text-primary small mb-2">Update Contact Details & Change Service Plan</h6>
+                                    <form asp-action="UpdateCustomerOrder" method="post" class="row g-2">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="orderId" value="@order.Id" />
+                                        <div class="col-md-4">
+                                            <label class="form-label small fw-bold">Phone Number</label>
+                                            <input type="text" name="phone" value="@order.Phone" class="form-control form-control-sm" required />
+                                        </div>
+                                        <div class="col-md-8">
+                                            <label class="form-label small fw-bold">Installation Address</label>
+                                            <input type="text" name="installationAddress" value="@order.InstallationAddress" class="form-control form-control-sm" required />
+                                        </div>
+                                        <div class="col-md-9">
+                                            <label class="form-label small fw-bold">Switch to Service Plan</label>
+                                            <select name="servicePlanId" class="form-select form-select-sm">
+                                                @foreach (var p in Model.AvailablePlans)
+                                                {
+                                                    <option value="@p.Id" selected="@(p.Id == order.ServicePlanId)">
+                                                        [@p.ConnectionType] @p.PlanName — @NexusBusinessRules.FormatVnd(p.BaseCharge)
+                                                    </option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3 d-flex align-items-end">
+                                            <button type="submit" class="btn btn-sm btn-nx-primary w-100">Save Changes</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+
+                            <div class="row g-3 small mb-3">
+                                <div class="col-sm-6">
+                                    <div class="text-muted">Subscribed Service Plan</div>
+                                    <div class="fw-bold text-dark">
+                                        @order.ServicePlan?.PlanName (@NexusBusinessRules.FormatVnd(order.ServicePlan?.BaseCharge ?? 0) / @order.ServicePlan?.Validity)
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="text-muted">Assigned Retail Outlet</div>
+                                    <div class="fw-bold text-dark">[@order.RetailShop?.CityCode] @order.RetailShop?.ShopName</div>
+                                </div>
+                            </div>
+
+                            @if (acc != null && acc.Bills.Any())
+                            {
+                                <div class="small fw-bold text-primary text-uppercase mb-2">
+                                    <i class="bi bi-receipt me-1"></i>Postpaid Monthly Billing Statements (VND)
+                                </div>
+                                <div class="table-responsive rounded-3 border">
+                                    <table class="table nx-table align-middle small">
+                                        <thead>
+                                            <tr>
+                                                <th>Invoice No.</th>
+                                                <th>Month</th>
+                                                <th>Rental + Deposit</th>
+                                                <th>Discount</th>
+                                                <th>Tax (12.24%)</th>
+                                                <th>Total Amount</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var b in acc.Bills)
+                                            {
+                                                <tr>
+                                                    <td class="font-monospace fw-bold text-primary">@b.BillNumber</td>
+                                                    <td>@b.BillingMonth</td>
+                                                    <td>@NexusBusinessRules.FormatVnd(b.PlanRentalAmount + b.SecurityDepositAmount + b.UsageOrCallCharges + b.EquipmentReplacementCharge)</td>
+                                                    <td class="text-success fw-bold">-@NexusBusinessRules.FormatVnd(b.DiscountAmount)</td>
+                                                    <td>@NexusBusinessRules.FormatVnd(b.ServiceTaxAmount)</td>
+                                                    <td class="fw-bold text-danger">@NexusBusinessRules.FormatVnd(b.TotalAmount)</td>
+                                                    <td>
+                                                        @if (b.IsPaid)
+                                                        {
+                                                            <span class="badge bg-success">PAID</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge bg-danger">UNPAID (@NexusBusinessRules.FormatVnd(b.DueAmount))</span>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                            else if (acc != null)
+                            {
+                                <div class="p-3 rounded-3 small text-muted bg-light border">
+                                    <i class="bi bi-check-circle-fill text-success me-1"></i>Connection is active. No pending billing statements at this time.
+                                </div>
+                            }
+                        </div>
+
+                        <!-- 4-Stage Automated Progress Tracker -->
+                        @{
+                            bool infraPassed = order.Status != NexusFpt.Models.OrderStatus.NotFeasible;
+                            bool staffConfirmed = order.Status == NexusFpt.Models.OrderStatus.Feasible || order.Status == NexusFpt.Models.OrderStatus.Connected;
+                            bool activated = acc != null;
+                        }
+                        <div class="mt-3 pt-3 border-top d-flex flex-wrap justify-content-between gap-2 small fw-bold">
+                            <span class="@(infraPassed ? "text-success" : "text-danger")">
+                                <i class="bi @(infraPassed ? "bi-check-circle-fill" : "bi-x-circle-fill") me-1"></i>1. Auto Infra Check
+                            </span>
+                            <span class="@(staffConfirmed ? "text-success" : (order.Status == NexusFpt.Models.OrderStatus.AwaitingStaffConfirmation ? "text-warning-emphasis" : "text-muted"))">
+                                <i class="bi bi-telephone-check-fill me-1"></i>2. Staff Phone Confirm
+                            </span>
+                            <span class="@(staffConfirmed ? "text-success" : "text-muted")">
+                                <i class="bi bi-tools me-1"></i>3. Technical Dispatch
+                            </span>
+                            <span class="@(activated ? "text-primary" : "text-muted")">
+                                <i class="bi bi-shield-check me-1"></i>4. Active (16-Char ID)
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

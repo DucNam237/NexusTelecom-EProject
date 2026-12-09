@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — NEXUS TELECOM | Service Marketing System</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <!-- Top Accessibility & Support Bar -->
+    <div class="nx-helpbar">
+        <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <i class="bi bi-geo-alt-fill text-warning me-1"></i>
+                Nationwide Installation Coverage Across <strong>All 34 Provinces & Cities</strong> (Rural & Urban Areas)
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <span><i class="bi bi-telephone-inbound-fill text-warning me-1"></i>Toll-Free Hotline: <strong>1800 9988</strong></span>
+
+                <!-- 10-Country Language Selector -->
+                <div class="nx-lang-switcher notranslate" id="nxLangSwitcher">
+                    <button type="button" class="nx-lang-btn" id="nxLangTrigger" title="Choose Website Language (10 Countries)">
+                        <img id="nxLangCurrentFlag" src="https://flagcdn.com/w20/gb.png" width="18" height="13" alt="English" class="rounded-1" style="object-fit: cover;" />
+                        <span id="nxLangCurrentLabel">English</span>
+                        <i class="bi bi-chevron-down" style="font-size: 0.68rem; opacity: 0.8;"></i>
+                    </button>
+                    <div class="nx-lang-menu d-none" id="nxLangMenu">
+                        <div class="nx-lang-menu-header">Select Language (10 Countries)</div>
+                        <div id="nxLangMenuList"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Navigation Header -->
+    <header class="nx-navbar sticky-top">
+        <nav class="navbar navbar-expand-lg py-2">
+            <div class="container">
+                <a class="nx-brand" asp-controller="Home" asp-action="Index">
+                    <span class="nx-brand-orb">NX</span>
+                    <div>
+                        <div class="nx-brand-title">NEXUS TELECOM</div>
+                        <div style="font-size: 0.78rem; color: #475569; font-weight: 600;">Service Marketing System</div>
+                    </div>
+                </a>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav mx-auto gap-1">
+                        <li class="nav-item">
+                            <a class="nav-link nx-nav-link" asp-controller="Home" asp-action="Index">
+                                Plans & Catalog
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link nx-nav-link" asp-controller="Home" asp-action="Order">
+                                Order Connection
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link nx-nav-link" asp-controller="Home" asp-action="Track">
+                                Track Order & Bills
+                            </a>
+                        </li>
+                    </ul>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            var userRole = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "";
+                            var userPhone = User.FindFirst(System.Security.Claims.ClaimTypes.MobilePhone)?.Value ?? "";
+                            var userCode = User.FindFirst("EmployeeCode")?.Value ?? "";
+
+                            @if (User.IsInRole("Admin"))
+                            {
+                                <a class="btn btn-sm btn-nx-dark" asp-controller="Admin" asp-action="Index">
+                                    <i class="bi bi-shield-lock me-1"></i>Admin (@User.Identity.Name)
+                                </a>
+                                <a class="btn btn-sm btn-nx-glass" asp-controller="Portal" asp-action="Index">
+                                    Staff Portal
+                                </a>
+                            }
+                            else if (User.IsInRole("Customer"))
+                            {
+                                <a class="btn btn-sm btn-nx-glass" asp-controller="Home" asp-action="Track" asp-route-phone="@userPhone">
+                                    <i class="bi bi-person-circle me-1 text-primary"></i>@User.Identity.Name
+                                    <span class="badge bg-light text-dark border ms-1">@(string.IsNullOrEmpty(userCode) ? "Customer" : userCode)</span>
+                                </a>
+                            }
+                            else
+                            {
+                                <a class="btn btn-sm btn-nx-glass" asp-controller="Portal" asp-action="Index">
+                                    <span class="pulse-dot me-2"></span>@User.Identity.Name
+                                    <span class="badge bg-dark ms-1">@userRole</span>
+                                </a>
+                            }
+                            <form asp-controller="Auth" asp-action="Logout" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-nx-glass text-danger">
+                                    <i class="bi bi-box-arrow-right"></i> Logout
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <a class="btn btn-sm btn-nx-glass px-3" asp-controller="Auth" asp-action="Register">
+                                Register
+                            </a>
+                            <a class="btn btn-sm btn-nx-dark px-3" asp-controller="Auth" asp-action="Login">
+                                Sign In
+                            </a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container my-4 flex-grow-1">
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success border-start border-4 border-success rounded-4 shadow-sm d-flex justify-content-between align-items-center p-3 mb-4">
+                <div>
+                    <i class="bi bi-check-circle-fill text-success fs-5 me-2"></i>
+                    <span class="fw-bold">@TempData["Success"]</span>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" onclick="this.parentElement.remove()"></button>
+            </div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger border-start border-4 border-danger rounded-4 shadow-sm d-flex justify-content-between align-items-center p-3 mb-4">
+                <div>
+                    <i class="bi bi-exclamation-triangle-fill text-danger fs-5 me-2"></i>
+                    <span class="fw-bold">@TempData["Error"]</span>
+                </div>
+                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+            </div>
+        }
+
+        @RenderBody()
+    </main>
+
+    <!-- Footer -->
+    <footer class="nx-footer py-4 mt-5">
+        <div class="container">
+            <div class="row gy-3 align-items-center">
+                <div class="col-md-7">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="nx-brand-orb" style="width:30px;height:30px;font-size:0.85rem;border-radius:8px;">NX</span>
+                        <span class="fw-bold text-white fs-5">NEXUS SERVICE MARKETING SYSTEM</span>
+                    </div>
+                    <p class="small mb-0 text-light opacity-75">
+                        Providing nationwide <strong>Broadband Fiber (B)</strong>, <strong>Dial-Up Internet (D)</strong>, and <strong>Landline Telephone (T)</strong> services across all 34 Provinces & Cities.
+                    </p>
+                </div>
+                <div class="col-md-5 text-md-end small">
+                    <div class="mb-2">
+                        <span class="badge bg-primary me-1">028 • Ho Chi Minh City</span>
+                        <span class="badge bg-primary me-1">024 • Hanoi</span>
+                        <span class="badge bg-primary me-1">023 • Da Nang</span>
+                        <span class="badge bg-primary">029 • Can Tho</span>
+                    </div>
+                    <div class="text-white">24/7 Customer Support Hotline: <strong class="text-warning fs-6">1800 9988</strong></div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Hidden Google Translate Engine -->
+    <div id="google_translate_element"></div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/nx-translate.js" asp-append-version="true"></script>
+    <script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,0 +1,145 @@
+@model List<NexusFpt.Models.Employee>
+@{
+    ViewData["Title"] = "System Login";
+    string? returnUrl = ViewBag.ReturnUrl as string;
+}
+
+<div class="row justify-content-center align-items-stretch g-4 my-2">
+    <!-- LEFT COLUMN: UNIFIED SYSTEM LOGIN -->
+    <div class="col-lg-5">
+        <div class="nx-glass p-4 h-100 d-flex flex-column justify-content-between border-top border-4 border-primary">
+            <div>
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <span class="nx-brand-orb">NX</span>
+                    <div>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">UNIFIED AUTHENTICATION PORTAL</span>
+                        <h4 class="fw-bold text-dark mb-0">Sign In to NEXUS</h4>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-4 bg-light border small mb-4">
+                    <div class="fw-bold text-dark mb-1"><i class="bi bi-diagram-3-fill text-primary me-1"></i>Automatic Role-Based Routing:</div>
+                    <ul class="mb-0 ps-3 text-muted">
+                        <li><strong>Customer Account</strong> &rarr; Routes to <strong>Customer Portal / Order Page</strong></li>
+                        <li><strong>Employee Account</strong> (Admin-provisioned) &rarr; Routes to <strong>Staff Portal (<code>/Portal</code>)</strong></li>
+                        <li><strong>Admin Account</strong> &rarr; Routes to <strong>Admin Management System (<code>/Admin</code>)</strong></li>
+                    </ul>
+                </div>
+
+                <form asp-controller="Auth" asp-action="Login" method="post" class="mb-4">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Full Name / Username / Phone</label>
+                        <input type="text" name="username" class="form-control py-2" placeholder="Enter your Full Name, Username, or Phone..." required />
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold">Password</label>
+                        <input type="password" name="password" class="form-control py-2" placeholder="Enter password..." required />
+                    </div>
+                    <button type="submit" class="btn btn-nx-primary w-100 py-3">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>Sign In
+                    </button>
+                </form>
+
+                <!-- Customer Registration CTA -->
+                <div class="p-3 rounded-4 bg-success-subtle border border-success-subtle text-center">
+                    <div class="fw-bold text-dark mb-1">New Customer without an account?</div>
+                    <p class="small text-muted mb-2">
+                        Register a Customer account here (Employee accounts are provisioned by the System Admin):
+                    </p>
+                    <a asp-controller="Auth" asp-action="Register" asp-route-returnUrl="@returnUrl" class="btn btn-success w-100 fw-bold rounded-3">
+                        <i class="bi bi-person-plus-fill me-1"></i>Register Customer Account
+                    </a>
+                </div>
+            </div>
+
+            <div class="pt-3 mt-3 border-top small text-muted">
+                <i class="bi bi-shield-lock-fill text-primary me-1"></i>
+                Unified login interface — Role permissions are verified directly against SQL Server.
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT COLUMN: QUICK DEMO ACCOUNT SWITCHER -->
+    <div class="col-lg-7">
+        <div class="nx-glass p-4 h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+                <div>
+                    <div class="text-primary small fw-bold text-uppercase">1-CLICK ROLE TESTING</div>
+                    <h5 class="fw-bold text-dark mb-0">All System Accounts (@Model.Count accounts)</h5>
+                </div>
+                <span class="nx-code">Default Password: 123</span>
+            </div>
+
+            <div class="row g-3">
+                @foreach (var emp in Model)
+                {
+                    string badgeClass = emp.Role switch
+                    {
+                        NexusFpt.Models.UserRole.Customer => "bg-success",
+                        NexusFpt.Models.UserRole.Admin => "bg-danger",
+                        NexusFpt.Models.UserRole.RetailEmployee => "bg-primary",
+                        NexusFpt.Models.UserRole.Technical => "bg-warning text-dark",
+                        NexusFpt.Models.UserRole.Accounts => "bg-info text-dark",
+                        _ => "bg-secondary"
+                    };
+
+                    string destinationLabel = emp.Role switch
+                    {
+                        NexusFpt.Models.UserRole.Customer => "Customer -> Customer Portal (/)",
+                        NexusFpt.Models.UserRole.Admin => "Admin -> Admin System (/Admin)",
+                        NexusFpt.Models.UserRole.RetailEmployee => "Retail Staff -> Retail Outlet (/Portal)",
+                        NexusFpt.Models.UserRole.Technical => "Technical Staff -> Technical Dept (/Portal)",
+                        NexusFpt.Models.UserRole.Accounts => "Accounts Staff -> Billing Dept (/Portal)",
+                        _ => emp.Role.ToString()
+                    };
+
+                    <div class="col-md-6">
+                        <div class="p-3 rounded-4 h-100 d-flex flex-column justify-content-between bg-light border">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="badge @badgeClass">@destinationLabel</span>
+                                    <span class="small font-monospace fw-bold text-muted">@emp.EmployeeCode</span>
+                                </div>
+                                <h6 class="fw-bold text-dark mb-1">@emp.FullName</h6>
+                                <div class="small text-primary font-monospace mb-2">
+                                    User: <strong>@emp.Username</strong> • Pass: <code>@emp.Password</code>
+                                </div>
+                                <p class="small text-muted mb-3">
+                                    @switch (emp.Role)
+                                    {
+                                        case NexusFpt.Models.UserRole.Customer:
+                                            <span>Self-registered Customer: Place service orders, track 16-digit contracts & view monthly bills.</span>
+                                            break;
+                                        case NexusFpt.Models.UserRole.Admin:
+                                            <span>System Admin: Full access to /Admin (plans, outlets, inventory, staff provisioning) & all 3 departments.</span>
+                                            break;
+                                        case NexusFpt.Models.UserRole.RetailEmployee:
+                                            <span>Admin-issued: Access Retail Outlet tab to place walk-in orders & collect bill payments.</span>
+                                            break;
+                                        case NexusFpt.Models.UserRole.Technical:
+                                            <span>Admin-issued: Access Technical tab for feasibility checks, modem assignment & 16-digit account activation.</span>
+                                            break;
+                                        case NexusFpt.Models.UserRole.Accounts:
+                                            <span>Admin-issued: Access Accounts tab for postpaid billing, bulk discounts, 12.24% tax & payment settlement.</span>
+                                            break;
+                                    }
+                                </p>
+                            </div>
+                            <form asp-controller="Auth" asp-action="Login" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <input type="hidden" name="username" value="@emp.Username" />
+                                <input type="hidden" name="password" value="@emp.Password" />
+                                <button type="submit" class="btn btn-sm btn-nx-glass w-100 fw-bold">
+                                    Sign In as @emp.Username <i class="bi bi-arrow-right ms-1"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,185 @@
+@model List<NexusFpt.Models.Employee>
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Provision Employee Accounts & Department Roles";
+    var shops = ViewBag.Shops as List<NexusFpt.Models.RetailShop> ?? new();
+    var staffList = Model.Where(e => e.Role != NexusFpt.Models.UserRole.Customer).ToList();
+    var customerList = Model.Where(e => e.Role == NexusFpt.Models.UserRole.Customer).ToList();
+}
+
+<div class="row g-4">
+    <!-- LEFT COLUMN: ADMIN PROVISIONS EMPLOYEE ACCOUNTS -->
+    <div class="col-xl-4">
+        <div class="nx-glass p-4 border-top border-4 border-primary">
+            <h5 class="fw-bold text-dark mb-2 pb-2 border-bottom">
+                <i class="bi bi-person-plus-fill text-primary me-2"></i>Provision New Employee Account
+            </h5>
+            <p class="small text-muted mb-3">
+                System Administrators create staff credentials and assign department roles here for employees to sign in at <code>/Auth/Login</code>:
+            </p>
+            <form asp-action="CreateEmployee" method="post">
+                @Html.AntiForgeryToken()
+                <div class="row g-2 mb-3">
+                    <div class="col-5">
+                        <label class="form-label small fw-bold">Staff Code (Auto)</label>
+                        <input type="text" name="employeeCode" class="form-control" placeholder="Auto..." />
+                    </div>
+                    <div class="col-7">
+                        <label class="form-label small fw-bold">Full Name *</label>
+                        <input type="text" name="fullName" class="form-control" required placeholder="Nguyen Van B" />
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Username *</label>
+                        <input type="text" name="username" class="form-control" required placeholder="staff01" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Password *</label>
+                        <input type="text" name="password" class="form-control" value="123" required />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-primary">Assigned Department Role *</label>
+                    <select name="role" class="form-select border-primary fw-bold">
+                        <option value="RetailEmployee">1. Retail Store Employee (RetailEmployee)</option>
+                        <option value="Technical">2. Technical Staff (Technical)</option>
+                        <option value="Accounts">3. Accounts & Billing (Accounts)</option>
+                        <option value="Admin">4. System Administrator (Admin)</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Contact Phone</label>
+                    <input type="text" name="phone" class="form-control" placeholder="0909..." />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Assigned Retail Outlet *</label>
+                    <select name="retailShopId" class="form-select">
+                        @foreach (var s in shops)
+                        {
+                            <option value="@s.Id">[@s.CityCode] @s.ShopName</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-nx-primary w-100 py-2">
+                    <i class="bi bi-key-fill me-1"></i>Provision Staff Account & Role
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- RIGHT COLUMN: INTERNAL STAFF LIST & REGISTERED CUSTOMERS -->
+    <div class="col-xl-8 d-flex flex-column gap-4">
+        <div class="nx-glass p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-dark mb-0">
+                    <i class="bi bi-people-fill text-primary me-2"></i>Internal Staff Accounts (@staffList.Count employees)
+                </h5>
+                <span class="badge bg-primary">Direct Role & Password Management</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table nx-table align-middle small">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Full Name</th>
+                            <th>Department Role & Password</th>
+                            <th>Retail Outlet</th>
+                            <th>Delete</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var emp in staffList)
+                        {
+                            <tr>
+                                <td class="font-monospace fw-bold text-primary notranslate">@emp.EmployeeCode</td>
+                                <td>
+                                    <div class="fw-bold text-dark">@emp.FullName</div>
+                                    <div class="text-muted">@emp.Phone</div>
+                                </td>
+                                <td style="min-width: 280px;">
+                                    <form asp-action="UpdateEmployeeRole" method="post" class="d-flex gap-1 align-items-center">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@emp.Id" />
+                                        <select name="role" class="form-select form-select-sm fw-bold" @(emp.Username == "admin" ? "disabled" : "")>
+                                            <option value="RetailEmployee" selected="@(emp.Role == NexusFpt.Models.UserRole.RetailEmployee)">1. Retail Store Staff</option>
+                                            <option value="Technical" selected="@(emp.Role == NexusFpt.Models.UserRole.Technical)">2. Technical Staff</option>
+                                            <option value="Accounts" selected="@(emp.Role == NexusFpt.Models.UserRole.Accounts)">3. Accounts Dept</option>
+                                            <option value="Admin" selected="@(emp.Role == NexusFpt.Models.UserRole.Admin)">4. System Admin</option>
+                                        </select>
+                                        <input type="text" name="password" value="@emp.Password" class="form-control form-control-sm font-monospace" style="width: 75px;" title="Password" />
+                                        @if (emp.Username != "admin")
+                                        {
+                                            <button type="submit" class="btn btn-sm btn-nx-glass">Save</button>
+                                        }
+                                    </form>
+                                </td>
+                                <td>[@emp.RetailShop?.CityCode] @emp.RetailShop?.ShopName</td>
+                                <td>
+                                    @if (emp.Username != "admin")
+                                    {
+                                        <form asp-action="DeleteEmployee" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@emp.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Revoke Account">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">Root Admin</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="nx-glass p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-dark mb-0">
+                    <i class="bi bi-person-heart text-success me-2"></i>Registered Customer Accounts (@customerList.Count customers)
+                </h5>
+                <span class="badge bg-success">Self-Registered at /Auth/Register</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table nx-table align-middle small">
+                    <thead>
+                        <tr>
+                            <th>Customer ID</th>
+                            <th>Customer Name</th>
+                            <th>Phone</th>
+                            <th>Region</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cust in customerList)
+                        {
+                            <tr>
+                                <td class="font-monospace fw-bold text-success notranslate">@cust.EmployeeCode</td>
+                                <td class="fw-bold text-dark">@cust.FullName</td>
+                                <td>@cust.Phone</td>
+                                <td>[@cust.RetailShop?.CityCode] @cust.RetailShop?.CityName</td>
+                                <td>
+                                    <form asp-action="DeleteEmployee" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@cust.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
