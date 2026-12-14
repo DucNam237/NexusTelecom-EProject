@@ -260,9 +260,9 @@
                 }
             </div>
 
-            <div class="row g-4">
+            <div class="row g-4 align-items-stretch">
                 <div class="col-xl-5">
-                    <div class="nx-glass p-4">
+                    <div class="nx-glass p-4 h-100">
                         <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
                             <h5 class="fw-bold text-dark mb-0"><i class="bi bi-person-plus-fill text-primary me-2"></i>Place Walk-In Order at Retail Outlet</h5>
                             <span class="nx-code">11-Char ID</span>
@@ -316,99 +316,67 @@
                     </div>
                 </div>
 
-                <div class="col-xl-7 d-flex flex-column gap-4">
-                    <div class="nx-glass p-4">
-                        <h5 class="fw-bold text-dark mb-3"><i class="bi bi-cash-coin text-success me-2"></i>Collect Bill Payment at Retail Counter</h5>
+                <div class="col-xl-7">
+                    <div class="nx-glass p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                            <h5 class="fw-bold text-dark mb-0"><i class="bi bi-cash-coin text-success me-2"></i>Collect Bill Payment at Retail Counter</h5>
+                            <span class="badge bg-light text-dark border">@Model.Bills.Count Invoices</span>
+                        </div>
                         <div class="table-responsive">
-                            <table class="table nx-table align-middle small">
+                            <table class="table nx-table align-middle small" style="table-layout: fixed; width: 100%;">
+                                <colgroup>
+                                    <col style="width: 28%;" />
+                                    <col style="width: 24%;" />
+                                    <col style="width: 23%;" />
+                                    <col style="width: 25%;" />
+                                </colgroup>
                                 <thead>
                                     <tr>
-                                        <th>Invoice No.</th>
-                                        <th>Account ID</th>
+                                        <th>Invoice &amp; Account</th>
                                         <th>Customer</th>
-                                        <th>Amount</th>
-                                        <th>Status</th>
-                                        <th>Action</th>
+                                        <th>Amount &amp; Status</th>
+                                        <th class="text-end">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach (var b in Model.Bills)
                                     {
                                         <tr>
-                                            <td class="font-monospace fw-bold text-primary">@b.BillNumber</td>
-                                            <td><span class="nx-code-violet">@b.ConnectionAccount?.AccountCode</span></td>
-                                            <td>@b.ConnectionAccount?.ServiceOrder?.CustomerName</td>
-                                            <td class="fw-bold text-danger">@NexusBusinessRules.FormatVnd(b.TotalAmount)</td>
+                                            <td style="word-wrap: break-word;">
+                                                <div class="font-monospace fw-bold text-primary" style="font-size: 0.78rem;">@b.BillNumber</div>
+                                                <div class="font-monospace text-muted mt-1" style="font-size: 0.7rem; word-break: break-all;">@b.ConnectionAccount?.AccountCode</div>
+                                            </td>
+                                            <td style="word-wrap: break-word;" class="fw-semibold text-dark">@b.ConnectionAccount?.ServiceOrder?.CustomerName</td>
                                             <td>
+                                                <div class="fw-bold text-danger text-nowrap">@NexusBusinessRules.FormatVnd(b.TotalAmount)</div>
                                                 @if (b.IsPaid)
                                                 {
-                                                    <span class="badge bg-success">Paid</span>
-                                                    <div class="text-muted mt-1" style="font-size:0.72rem;">Paid: @NexusBusinessRules.FormatVnd(b.PaidAmount)</div>
+                                                    <span class="badge bg-success mt-1">Paid</span>
                                                 }
                                                 else
                                                 {
-                                                    <span class="badge bg-danger">Due: @NexusBusinessRules.FormatVnd(b.DueAmount)</span>
+                                                    <span class="badge bg-danger mt-1">Due: @NexusBusinessRules.FormatVnd(b.DueAmount)</span>
                                                     @if (b.PaidAmount > 0)
                                                     {
                                                         <div class="text-success mt-1" style="font-size:0.72rem;">Paid: @NexusBusinessRules.FormatVnd(b.PaidAmount)</div>
                                                     }
                                                 }
                                             </td>
-                                            <td>
+                                            <td class="text-end">
                                                 @if (!b.IsPaid)
                                                 {
-                                                    <form asp-action="PayBill" method="post" class="d-flex align-items-center gap-1">
+                                                    <form asp-action="PayBill" method="post" class="d-flex flex-column gap-1 align-items-end">
                                                         @Html.AntiForgeryToken()
                                                         <input type="hidden" name="billId" value="@b.Id" />
                                                         <input type="hidden" name="paymentChannel" value="Retail Store Counter" />
                                                         <input type="hidden" name="returnTab" value="retail" />
-                                                        <input type="number" name="paidAmount" step="1000" min="1000" max="@b.DueAmount" class="form-control form-control-sm" style="width: 110px;" placeholder="Full" title="Leave blank for full payment, or enter partial amount" />
-                                                        <button type="submit" class="btn btn-sm btn-nx-primary py-1 px-2 text-nowrap">Collect</button>
+                                                        <input type="number" name="paidAmount" step="1000" min="1000" max="@b.DueAmount" class="form-control form-control-sm" placeholder="Full" title="Leave blank for full payment, or enter partial amount" />
+                                                        <button type="submit" class="btn btn-sm btn-nx-primary py-1 px-2 w-100">Collect</button>
                                                     </form>
                                                 }
                                                 else
                                                 {
-                                                    <span class="text-muted">@b.PaymentChannel</span>
-                                                }
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div class="nx-glass p-4">
-                        <h5 class="fw-bold text-dark mb-3"><i class="bi bi-list-ul text-primary me-2"></i>Recent Service Orders</h5>
-                        <div class="table-responsive">
-                            <table class="table nx-table align-middle small">
-                                <thead>
-                                    <tr>
-                                        <th>Order ID (11 chars)</th>
-                                        <th>Customer</th>
-                                        <th>Plan</th>
-                                        <th>Qty</th>
-                                        <th>Status</th>
-                                        <th>Account ID (16 chars)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var o in Model.Orders)
-                                    {
-                                        <tr>
-                                            <td><span class="nx-code">@o.OrderCode</span></td>
-                                            <td>@o.CustomerName</td>
-                                            <td>@o.ServicePlan?.PlanName</td>
-                                            <td>@o.NumberOfConnections</td>
-                                            <td><span class="badge bg-secondary">@o.Status</span></td>
-                                            <td>
-                                                @if (o.ConnectionAccount != null)
-                                                {
-                                                    <span class="nx-code-violet">@o.ConnectionAccount.AccountCode</span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="text-muted">Pending</span>
+                                                    <span class="small text-muted">@b.PaymentChannel</span>
                                                 }
                                             </td>
                                         </tr>
@@ -420,56 +388,132 @@
                 </div>
             </div>
 
-            <!-- CONNECTION DETAILS PROVIDED TILL DATE (16-CHAR ACCOUNT IDS) -->
+            <!-- FULL-WIDTH RECENT SERVICE ORDERS (BALANCED 6-COLUMN TABLE) -->
             <div class="nx-glass p-4 mt-4">
                 <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
                     <div>
+                        <h5 class="fw-bold text-dark mb-0"><i class="bi bi-list-ul text-primary me-2"></i>Recent Service Orders</h5>
+                        <p class="small text-muted mb-0">Track all walk-in and online service orders, feasibility status, and issued 16-character Account IDs.</p>
+                    </div>
+                    <span class="badge bg-light text-dark border">@Model.Orders.Count Orders</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table nx-table align-middle small" style="table-layout: fixed; width: 100%; min-width: 740px;">
+                        <colgroup>
+                            <col style="width: 14%;" />
+                            <col style="width: 22%;" />
+                            <col style="width: 25%;" />
+                            <col style="width: 6%;" />
+                            <col style="width: 15%;" />
+                            <col style="width: 18%;" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th>Order ID</th>
+                                <th>Customer</th>
+                                <th>Service Plan</th>
+                                <th class="text-center">Qty</th>
+                                <th>Status</th>
+                                <th>Account ID (16 chars)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var o in Model.Orders)
+                            {
+                                var (ordStatusText, ordStatusClass) = o.Status switch
+                                {
+                                    NexusFpt.Models.OrderStatus.Connected => ("Connected", "bg-success-subtle text-success border border-success-subtle"),
+                                    NexusFpt.Models.OrderStatus.Feasible => ("Feasible", "bg-primary-subtle text-primary border border-primary-subtle"),
+                                    NexusFpt.Models.OrderStatus.AwaitingStaffConfirmation => ("Awaiting Call", "bg-warning-subtle text-warning-emphasis border border-warning-subtle"),
+                                    NexusFpt.Models.OrderStatus.NotFeasible => ("Not Feasible", "bg-danger-subtle text-danger border border-danger-subtle"),
+                                    _ => ("Pending", "bg-secondary-subtle text-secondary border border-secondary-subtle")
+                                };
+                                <tr>
+                                    <td>
+                                        <span class="nx-code" style="font-size: 0.74rem; padding: 3px 7px;">@o.OrderCode</span>
+                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">@o.OrderDate.ToString("dd/MM/yyyy")</div>
+                                    </td>
+                                    <td style="word-wrap: break-word;">
+                                        <div class="fw-bold text-dark">@o.CustomerName</div>
+                                        <div class="text-muted" style="font-size: 0.76rem;">@o.Phone</div>
+                                    </td>
+                                    <td style="word-wrap: break-word;" class="fw-medium text-dark">@o.ServicePlan?.PlanName</td>
+                                    <td class="text-center fw-bold">@o.NumberOfConnections</td>
+                                    <td><span class="badge @ordStatusClass">@ordStatusText</span></td>
+                                    <td>
+                                        @if (o.ConnectionAccount != null)
+                                        {
+                                            <span class="nx-code-violet" style="font-size: 0.72rem; padding: 3px 7px;">@o.ConnectionAccount.AccountCode</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">Pending</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- CONNECTION DETAILS PROVIDED TILL DATE (16-CHAR ACCOUNT IDS) -->
+            <div class="nx-glass p-4 mt-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+                    <div>
                         <h5 class="fw-bold text-dark mb-0"><i class="bi bi-hdd-network-fill text-primary me-2"></i>Connection Details Provided Till Date</h5>
-                        <p class="small text-muted mb-0">Complete ledger of all activated 16-character Connection Accounts, assigned hardware, and billing status.</p>
+                        <p class="small text-muted mb-0">Complete ledger of all activated 16-character Connection Accounts, assigned hardware, and connection status.</p>
                     </div>
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle">@Model.Accounts.Count Active/Issued Connections</span>
                 </div>
                 <div class="table-responsive">
-                    <table class="table nx-table align-middle small">
+                    <table class="table nx-table align-middle small" style="table-layout: fixed; width: 100%; min-width: 740px;">
+                        <colgroup>
+                            <col style="width: 21%;" />
+                            <col style="width: 22%;" />
+                            <col style="width: 22%;" />
+                            <col style="width: 20%;" />
+                            <col style="width: 15%;" />
+                        </colgroup>
                         <thead>
                             <tr>
-                                <th>Account ID (16 chars)</th>
-                                <th>Customer ID (10 digits)</th>
-                                <th>Customer & Phone</th>
-                                <th>Service Plan & Discount</th>
+                                <th>Account ID &amp; PIN</th>
+                                <th>Customer &amp; Region</th>
+                                <th>Service Plan &amp; Discount</th>
                                 <th>Assigned Equipment</th>
-                                <th>Activated Date</th>
-                                <th>Connection Status</th>
+                                <th>Activated &amp; Status</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach (var acc in Model.Accounts)
                             {
                                 <tr>
-                                    <td><span class="nx-code-violet">@acc.AccountCode</span></td>
-                                    <td class="font-monospace fw-semibold">@acc.CustomerPin</td>
                                     <td>
+                                        <span class="nx-code-violet" style="font-size: 0.72rem; padding: 3px 7px;">@acc.AccountCode</span>
+                                        <div class="font-monospace text-muted mt-1" style="font-size: 0.74rem;">PIN: @acc.CustomerPin</div>
+                                    </td>
+                                    <td style="word-wrap: break-word;">
                                         <div class="fw-bold text-dark">@acc.ServiceOrder?.CustomerName</div>
-                                        <div class="text-muted">@acc.ServiceOrder?.Phone • @acc.ServiceOrder?.RetailShop?.CityName</div>
+                                        <div class="text-muted" style="font-size: 0.76rem;">@acc.ServiceOrder?.Phone • @acc.ServiceOrder?.RetailShop?.CityName</div>
                                     </td>
-                                    <td>
+                                    <td style="word-wrap: break-word;">
                                         <div class="fw-semibold text-dark">@acc.ServiceOrder?.ServicePlan?.PlanName</div>
-                                        <div class="text-muted">@acc.ServiceOrder?.NumberOfConnections line(s) @(acc.DiscountPercent > 0 ? $"• Bulk Discount {acc.DiscountPercent}%" : "")</div>
+                                        <div class="text-muted" style="font-size: 0.76rem;">@acc.ServiceOrder?.NumberOfConnections line(s) @(acc.DiscountPercent > 0 ? $"• Bulk -{acc.DiscountPercent}%" : "")</div>
                                     </td>
-                                    <td>@(acc.Equipment?.EquipmentName ?? "NEXUS Standard Gateway")</td>
-                                    <td>@acc.ActivatedDate.ToString("dd/MM/yyyy")</td>
+                                    <td style="word-wrap: break-word;">@(acc.Equipment?.EquipmentName ?? "NEXUS Standard Gateway")</td>
                                     <td>
+                                        <div class="text-muted mb-1" style="font-size: 0.76rem;">@acc.ActivatedDate.ToString("dd/MM/yyyy")</div>
                                         @if (acc.Status == NexusFpt.Models.ConnectionStatus.Active)
                                         {
                                             <span class="badge bg-success">Active</span>
                                         }
                                         else if (acc.Status == NexusFpt.Models.ConnectionStatus.TemporarilyInactive)
                                         {
-                                            <span class="badge bg-warning text-dark">Temporarily Inactive</span>
+                                            <span class="badge bg-warning text-dark">Temp. Inactive</span>
                                         }
                                         else
                                         {
-                                            <span class="badge bg-danger">Permanently Inactive</span>
+                                            <span class="badge bg-danger">Perm. Inactive</span>
                                         }
                                     </td>
                                 </tr>
