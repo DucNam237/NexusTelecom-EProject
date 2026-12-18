@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexusFpt.Data;
 using NexusFpt.Models;
+using NexusFpt.Services;
 
 namespace NexusFpt.Controllers;
 
@@ -60,24 +61,27 @@ public class AuthController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(string username, string password, string? returnUrl = null)
+    public async Task<IActionResult> Login(string? username, string? password, string? returnUrl = null)
     {
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
         {
-            TempData["Error"] = "Please enter both Full Name / Username and Password.";
+            TempData["Error"] = "Please enter both Username / Phone Number and Password.";
             return RedirectToAction(nameof(Login), new { returnUrl });
         }
 
         string normalizedUser = username.Trim();
+        string normalizedLower = normalizedUser.ToLowerInvariant();
+
+        // Match strictly on unique Username or unambiguous Customer Phone (never on non-unique FullName)
         var user = await _db.Employees
             .Include(e => e.RetailShop)
             .FirstOrDefaultAsync(e =>
-                (e.Username == normalizedUser || e.FullName == normalizedUser || e.Phone == normalizedUser)
-                && e.Password == password);
+                e.Username.ToLower() == normalizedLower ||
+                (e.Role == UserRole.Customer && e.Phone == normalizedUser));
 
-        if (user == null)
+        if (user == null || !PasswordSecurity.VerifyPassword(user.Password, password))
         {
-            TempData["Error"] = "Invalid Full Name / Username or Password. Please try again.";
+            TempData["Error"] = "Invalid Username / Phone Number or Password. Please try again.";
             return RedirectToAction(nameof(Login), new { returnUrl });
         }
 
@@ -105,17 +109,17 @@ public class AuthController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(
-        string fullName,
-        string phone,
+        string? fullName,
+        string? phone,
         string? username,
-        string password,
-        string confirmPassword,
+        string? password,
+        string? confirmPassword,
         int? retailShopId = null,
         string? returnUrl = null)
     {
-        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(password))
+        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(password))
         {
-            TempData["Error"] = "Please fill in Full Name and Password.";
+            TempData["Error"] = "Please fill in Full Name, Contact Phone Number, and Password.";
             return RedirectToAction(nameof(Register), new { returnUrl });
         }
 
@@ -125,23 +129,43 @@ public class AuthController : Controller
             return RedirectToAction(nameof(Register), new { returnUrl });
         }
 
-        // Use Full Name directly as Username (truncated safely to 50 chars to fit DB column)
         string cleanFullName = fullName.Trim();
-        string cleanUsername = string.IsNullOrWhiteSpace(username) ? cleanFullName : username.Trim();
+        string cleanPhone = phone.Trim();
+
+        // Use Contact Phone Number as the unique Customer Username so two customers with the same Full Name can register independently
+        string cleanUsername = string.IsNullOrWhiteSpace(username) ? cleanPhone : username.Trim();
         if (cleanUsername.Length > 50)
         {
             cleanUsername = cleanUsername.Substring(0, 50);
         }
 
-        bool exists = await _db.Employees.AnyAsync(e => e.Username.ToLower() == cleanUsername.ToLower());
+        bool exists = await _db.Employees.AnyAsync(e =>
+            e.Username.ToLower() == cleanUsername.ToLower() ||
+            (!string.IsNullOrEmpty(e.Phone) && e.Phone == cleanPhone));
         if (exists)
         {
-            TempData["Error"] = $"Account name '{cleanUsername}' already exists. Please use a different name or sign in.";
+            TempData["Error"] = $"An account with phone/login ID '{cleanUsername}' already exists. Please sign in instead.";
             return RedirectToAction(nameof(Register), new { returnUrl });
         }
 
-        int customerCount = await _db.Employees.CountAsync(e => e.Role == UserRole.Customer) + 1;
-        string generatedCustomerCode = $"KH-{customerCount:D4}";
+        // Collision-safe KH-xxxx Customer ID generation based on highest existing sequence
+        var existingCodes = await _db.Employees
+            .Where(e => e.EmployeeCode.StartsWith("KH-"))
+            .Select(e => e.EmployeeCode)
+            .ToListAsync();
+
+        int maxSerial = existingCodes
+            .Select(c => int.TryParse(c.Substring(3), out int n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        int nextCustomerSerial = maxSerial + 1;
+        string generatedCustomerCode = $"KH-{nextCustomerSerial:D4}";
+        while (await _db.Employees.AnyAsync(e => e.EmployeeCode == generatedCustomerCode))
+        {
+            nextCustomerSerial++;
+            generatedCustomerCode = $"KH-{nextCustomerSerial:D4}";
+        }
 
         int? assignedShopId = retailShopId ?? await _db.RetailShops.Select(s => (int?)s.Id).FirstOrDefaultAsync();
 
@@ -149,9 +173,9 @@ public class AuthController : Controller
         {
             EmployeeCode = generatedCustomerCode,
             FullName = cleanFullName,
-            Phone = phone?.Trim() ?? string.Empty,
+            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
             Username = cleanUsername,
-            Password = password,
+            Password = PasswordSecurity.HashPassword(password),
             Role = UserRole.Customer,
             RetailShopId = assignedShopId
         };

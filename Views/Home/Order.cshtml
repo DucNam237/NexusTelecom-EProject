@@ -303,41 +303,58 @@
         let currentProvinceWards = [];
 
         const provinceNameToGroupKey = {
-            "TP. Hà Nội": "HN", "Hanoi": "HN",
-            "TP. Hồ Chí Minh": "HCM", "Ho Chi Minh City": "HCM",
-            "TP. Hải Phòng": "HP", "Hai Phong": "HP",
-            "TP. Đà Nẵng": "DN", "Da Nang": "DN",
-            "TP. Huế": "HUE", "Hue": "HUE",
-            "TP. Cần Thơ": "CT", "Can Tho": "CT",
-            "Tỉnh Tuyên Quang": "TQ",
-            "Tỉnh Lào Cai": "LC",
-            "Tỉnh Thái Nguyên": "TN",
-            "Tỉnh Phú Thọ": "PT",
-            "Tỉnh Bắc Ninh": "BN",
-            "Tỉnh Hưng Yên": "HY",
-            "Tỉnh Ninh Bình": "NB",
-            "Tỉnh Quảng Ninh": "QN",
-            "Tỉnh Lạng Sơn": "LS",
-            "Tỉnh Cao Bằng": "CB",
-            "Tỉnh Điện Biên": "DB",
-            "Tỉnh Lai Châu": "LCH",
-            "Tỉnh Sơn La": "SL",
-            "Tỉnh Thanh Hóa": "TH",
-            "Tỉnh Nghệ An": "NA",
-            "Tỉnh Hà Tĩnh": "HT",
-            "Tỉnh Quảng Trị": "QT",
-            "Tỉnh Quảng Ngãi": "QNG",
-            "Tỉnh Gia Lai": "GL",
-            "Tỉnh Khánh Hòa": "KH",
-            "Tỉnh Lâm Đồng": "LD",
-            "Tỉnh Đắk Lắk": "DL",
-            "Tỉnh Đồng Nai": "DNA",
-            "Tỉnh Tây Ninh": "TNI",
-            "Tỉnh Vĩnh Long": "VL",
-            "Tỉnh Đồng Tháp": "DT",
-            "Tỉnh Cà Mau": "CM",
-            "Tỉnh An Giang": "AG"
+            "Hà Nội": "HN", "TP. Hà Nội": "HN", "Hanoi": "HN",
+            "Hồ Chí Minh": "HCM", "TP. Hồ Chí Minh": "HCM", "Ho Chi Minh City": "HCM",
+            "Hải Phòng": "HP", "TP. Hải Phòng": "HP", "Hai Phong": "HP",
+            "Đà Nẵng": "DN", "TP. Đà Nẵng": "DN", "Da Nang": "DN",
+            "Huế": "HUE", "TP. Huế": "HUE", "Hue": "HUE",
+            "Cần Thơ": "CT", "TP. Cần Thơ": "CT", "Can Tho": "CT",
+            "Tuyên Quang": "TQ", "Tỉnh Tuyên Quang": "TQ",
+            "Lào Cai": "LC", "Tỉnh Lào Cai": "LC",
+            "Thái Nguyên": "TN", "Tỉnh Thái Nguyên": "TN",
+            "Phú Thọ": "PT", "Tỉnh Phú Thọ": "PT",
+            "Bắc Ninh": "BN", "Tỉnh Bắc Ninh": "BN",
+            "Hưng Yên": "HY", "Tỉnh Hưng Yên": "HY",
+            "Ninh Bình": "NB", "Tỉnh Ninh Bình": "NB",
+            "Quảng Ninh": "QN", "Tỉnh Quảng Ninh": "QN",
+            "Lạng Sơn": "LS", "Tỉnh Lạng Sơn": "LS",
+            "Cao Bằng": "CB", "Tỉnh Cao Bằng": "CB",
+            "Điện Biên": "DB", "Tỉnh Điện Biên": "DB",
+            "Lai Châu": "LCH", "Tỉnh Lai Châu": "LCH",
+            "Sơn La": "SL", "Tỉnh Sơn La": "SL",
+            "Thanh Hóa": "TH", "Tỉnh Thanh Hóa": "TH",
+            "Nghệ An": "NA", "Tỉnh Nghệ An": "NA",
+            "Hà Tĩnh": "HT", "Tỉnh Hà Tĩnh": "HT",
+            "Quảng Trị": "QT", "Tỉnh Quảng Trị": "QT",
+            "Quảng Ngãi": "QNG", "Tỉnh Quảng Ngãi": "QNG",
+            "Gia Lai": "GL", "Tỉnh Gia Lai": "GL",
+            "Khánh Hòa": "KH", "Tỉnh Khánh Hòa": "KH",
+            "Lâm Đồng": "LD", "Tỉnh Lâm Đồng": "LD",
+            "Đắk Lắk": "DL", "Tỉnh Đắk Lắk": "DL",
+            "Đồng Nai": "DNA", "Tỉnh Đồng Nai": "DNA",
+            "Tây Ninh": "TNI", "Tỉnh Tây Ninh": "TNI",
+            "Vĩnh Long": "VL", "Tỉnh Vĩnh Long": "VL",
+            "Đồng Tháp": "DT", "Tỉnh Đồng Tháp": "DT",
+            "Cà Mau": "CM", "Tỉnh Cà Mau": "CM",
+            "An Giang": "AG", "Tỉnh An Giang": "AG"
         };
+
+        const cityCodeToGroupKey = {
+            "024": "HN", "028": "HCM", "022": "HP", "023": "DN", "054": "HUE", "029": "CT",
+            "027": "TQ", "020": "LC", "021": "PT", "032": "HY", "030": "NB", "033": "QN",
+            "025": "LS", "026": "CB", "037": "TH", "038": "NA", "039": "HT", "052": "QT",
+            "055": "QNG", "056": "GL", "058": "KH", "063": "LD", "050": "DL", "061": "DNA",
+            "072": "TNI", "070": "VL", "067": "DT", "078": "CM", "077": "AG"
+        };
+
+        function resolveProvinceGroupKey(cityName, cityCode) {
+            const raw = (cityName || '').trim();
+            if (provinceNameToGroupKey[raw]) return provinceNameToGroupKey[raw];
+            const stripped = raw.replace(/^(TP\.|Tỉnh)\s+/i, '').trim();
+            if (provinceNameToGroupKey[stripped]) return provinceNameToGroupKey[stripped];
+            if (cityCode && cityCodeToGroupKey[cityCode]) return cityCodeToGroupKey[cityCode];
+            return 'HN';
+        }
 
         async function ensureMergedWardsLoaded() {
             if (allMergedWardsData) return allMergedWardsData;
@@ -404,7 +421,8 @@
 
             const selectedOpt = provSelect.options[provSelect.selectedIndex];
             const cityName = selectedOpt?.getAttribute('data-city') || 'TP. Hà Nội';
-            const groupKey = provinceNameToGroupKey[cityName] || 'HN';
+            const cityCode = selectedOpt?.getAttribute('data-code') || '024';
+            const groupKey = resolveProvinceGroupKey(cityName, cityCode);
 
             const data = await ensureMergedWardsLoaded();
             if (data && Array.isArray(data[groupKey])) {
@@ -533,6 +551,9 @@
         document.getElementById('orderConnInput')?.addEventListener('input', refreshOrderSummary);
         document.getElementById('provinceShopSelect')?.addEventListener('change', populateWardsForSelectedProvince);
         document.getElementById('streetDetailInput')?.addEventListener('input', updateFullInstallationAddress);
+        document.getElementById('orderSubmitForm')?.addEventListener('submit', function () {
+            updateFullInstallationAddress();
+        });
 
         refreshOrderSummary();
         populateWardsForSelectedProvince();

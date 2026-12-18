@@ -36,7 +36,7 @@
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-bold">Password *</label>
-                        <input type="text" name="password" class="form-control" value="123" required />
+                        <input type="password" name="password" class="form-control" placeholder="Enter initial password..." required />
                     </div>
                 </div>
                 <div class="mb-3">
@@ -98,28 +98,33 @@
                                     <div class="fw-bold text-dark">@emp.FullName</div>
                                     <div class="text-muted">@emp.Phone</div>
                                 </td>
-                                <td style="min-width: 280px;">
+                                <td style="min-width: 310px;">
                                     <form asp-action="UpdateEmployeeRole" method="post" class="d-flex gap-1 align-items-center">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@emp.Id" />
-                                        <select name="role" class="form-select form-select-sm fw-bold" @(emp.Username == "admin" ? "disabled" : "")>
-                                            <option value="RetailEmployee" selected="@(emp.Role == NexusFpt.Models.UserRole.RetailEmployee)">1. Retail Store Staff</option>
-                                            <option value="Technical" selected="@(emp.Role == NexusFpt.Models.UserRole.Technical)">2. Technical Staff</option>
-                                            <option value="Accounts" selected="@(emp.Role == NexusFpt.Models.UserRole.Accounts)">3. Accounts Dept</option>
-                                            <option value="Admin" selected="@(emp.Role == NexusFpt.Models.UserRole.Admin)">4. System Admin</option>
-                                        </select>
-                                        <input type="text" name="password" value="@emp.Password" class="form-control form-control-sm font-monospace" style="width: 75px;" title="Password" />
-                                        @if (emp.Username != "admin")
+                                        @if (emp.Username == "admin")
                                         {
-                                            <button type="submit" class="btn btn-sm btn-nx-glass">Save</button>
+                                            <input type="hidden" name="role" value="Admin" />
+                                            <span class="badge bg-danger px-2 py-2 text-nowrap">System Admin</span>
                                         }
+                                        else
+                                        {
+                                            <select name="role" class="form-select form-select-sm fw-bold">
+                                                <option value="RetailEmployee" selected="@(emp.Role == NexusFpt.Models.UserRole.RetailEmployee)">1. Retail Store Staff</option>
+                                                <option value="Technical" selected="@(emp.Role == NexusFpt.Models.UserRole.Technical)">2. Technical Staff</option>
+                                                <option value="Accounts" selected="@(emp.Role == NexusFpt.Models.UserRole.Accounts)">3. Accounts Dept</option>
+                                                <option value="Admin" selected="@(emp.Role == NexusFpt.Models.UserRole.Admin)">4. System Admin</option>
+                                            </select>
+                                        }
+                                        <input type="password" name="password" value="" class="form-control form-control-sm" style="width: 110px;" placeholder="New pass..." title="Leave blank to keep current password" />
+                                        <button type="submit" class="btn btn-sm btn-nx-glass">Save</button>
                                     </form>
                                 </td>
                                 <td>[@emp.RetailShop?.CityCode] @emp.RetailShop?.ShopName</td>
                                 <td>
                                     @if (emp.Username != "admin")
                                     {
-                                        <form asp-action="DeleteEmployee" method="post">
+                                        <form asp-action="DeleteEmployee" method="post" onsubmit="return confirm('Are you sure you want to remove staff account @emp.FullName?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@emp.Id" />
                                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Revoke Account">
@@ -167,7 +172,7 @@
                                 <td>@cust.Phone</td>
                                 <td>[@cust.RetailShop?.CityCode] @cust.RetailShop?.CityName</td>
                                 <td>
-                                    <form asp-action="DeleteEmployee" method="post">
+                                    <form asp-action="DeleteEmployee" method="post" onsubmit="return confirm('Are you sure you want to delete customer account @cust.FullName?');">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@cust.Id" />
                                         <button type="submit" class="btn btn-sm btn-outline-danger">

@@ -81,16 +81,22 @@ public class PortalController : Controller
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,RetailEmployee")]
     public async Task<IActionResult> CreateOrderAtRetail(
-        string customerName,
-        string phone,
+        string? customerName,
+        string? phone,
         string? email,
-        string installationAddress,
+        string? installationAddress,
         string? addressProofNumber,
         int servicePlanId,
         int retailShopId,
         int numberOfConnections = 1,
         bool hasExistingLandline = false)
     {
+        if (string.IsNullOrWhiteSpace(customerName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(installationAddress))
+        {
+            TempData["Error"] = "Please enter Customer Name, Contact Phone, and Installation Address.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
+        }
+
         var plan = await _db.ServicePlans.FindAsync(servicePlanId);
         if (plan == null)
         {
@@ -98,14 +104,23 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "retail" });
         }
 
+        string cleanCustomer = customerName.Trim();
+        string cleanPhone = phone.Trim();
+        string cleanAddress = installationAddress.Trim();
+
         var shop = await _db.RetailShops.FindAsync(retailShopId);
         var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
             shop,
-            installationAddress.Trim(),
+            cleanAddress,
             plan.ConnectionType,
             hasExistingLandline);
 
-        int nextSerial = await _db.ServiceOrders.CountAsync() + 1;
+        var existingOrderCodes = await _db.ServiceOrders.Select(o => o.OrderCode).ToListAsync();
+        int maxOrderSerial = existingOrderCodes
+            .Select(c => c.Length > 1 && int.TryParse(c.Substring(1), out int n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        int nextSerial = maxOrderSerial + 1;
         string orderCode = NexusBusinessRules.GenerateOrderCode(plan.ConnectionType, nextSerial);
         while (await _db.ServiceOrders.AnyAsync(o => o.OrderCode == orderCode))
         {
@@ -116,14 +131,14 @@ public class PortalController : Controller
         var order = new ServiceOrder
         {
             OrderCode = orderCode,
-            CustomerName = customerName.Trim(),
-            Phone = phone.Trim(),
+            CustomerName = cleanCustomer.Length > 100 ? cleanCustomer.Substring(0, 100) : cleanCustomer,
+            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
             Email = email?.Trim() ?? string.Empty,
-            InstallationAddress = installationAddress.Trim(),
+            InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress,
             AddressProofNumber = string.IsNullOrWhiteSpace(addressProofNumber) ? "ID-RETAIL-HUB" : addressProofNumber.Trim(),
             ServicePlanId = servicePlanId,
             RetailShopId = retailShopId,
-            NumberOfConnections = Math.Max(1, numberOfConnections),
+            NumberOfConnections = Math.Clamp(numberOfConnections, 1, 500),
             HasExistingLandline = hasExistingLandline,
             Status = infraCheck.IsEligible ? OrderStatus.Feasible : OrderStatus.NotFeasible,
             TechnicalNote = infraCheck.IsEligible
@@ -149,10 +164,18 @@ public class PortalController : Controller
     [Authorize(Roles = "Admin,RetailEmployee")]
     public async Task<IActionResult> ConfirmAndForwardToTechnical(int orderId, string? staffCallNote)
     {
-        var order = await _db.ServiceOrders.FindAsync(orderId);
+        var order = await _db.ServiceOrders
+            .Include(o => o.ConnectionAccount)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null)
         {
             TempData["Error"] = "Service order not found.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
+        }
+
+        if (order.Status == OrderStatus.Connected || order.ConnectionAccount != null)
+        {
+            TempData["Error"] = $"Order {order.OrderCode} is already activated (Connected) and cannot be modified.";
             return RedirectToAction(nameof(Index), new { tab = "retail" });
         }
 
@@ -174,16 +197,28 @@ public class PortalController : Controller
     [Authorize(Roles = "Admin,RetailEmployee")]
     public async Task<IActionResult> RejectUnconfirmedOrder(int orderId, string? staffCallNote)
     {
-        var order = await _db.ServiceOrders.FindAsync(orderId);
-        if (order != null)
+        var order = await _db.ServiceOrders
+            .Include(o => o.ConnectionAccount)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order == null)
         {
-            order.Status = OrderStatus.NotFeasible;
-            order.TechnicalNote = string.IsNullOrWhiteSpace(staffCallNote)
-                ? "[STAFF CALL CANCELED] Customer could not be reached or declined installation during confirmation call."
-                : $"[STAFF CALL CANCELED] {staffCallNote.Trim()}";
-            await _db.SaveChangesAsync();
-            TempData["Error"] = $"Order {order.OrderCode} has been marked canceled / not feasible.";
+            TempData["Error"] = "Service order not found.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
         }
+
+        if (order.Status == OrderStatus.Connected || order.ConnectionAccount != null)
+        {
+            TempData["Error"] = $"Order {order.OrderCode} is already activated (Connected) and cannot be canceled.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
+        }
+
+        order.Status = OrderStatus.NotFeasible;
+        order.TechnicalNote = string.IsNullOrWhiteSpace(staffCallNote)
+            ? "[STAFF CALL CANCELED] Customer could not be reached or declined installation during confirmation call."
+            : $"[STAFF CALL CANCELED] {staffCallNote.Trim()}";
+        await _db.SaveChangesAsync();
+        TempData["Error"] = $"Order {order.OrderCode} has been marked canceled / not feasible.";
+
         return RedirectToAction(nameof(Index), new { tab = "retail" });
     }
 
@@ -192,10 +227,18 @@ public class PortalController : Controller
     [Authorize(Roles = "Admin,Technical")]
     public async Task<IActionResult> UpdateFeasibility(int orderId, bool isFeasible, string? technicalNote)
     {
-        var order = await _db.ServiceOrders.FindAsync(orderId);
+        var order = await _db.ServiceOrders
+            .Include(o => o.ConnectionAccount)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null)
         {
             TempData["Error"] = "Service order not found.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
+        }
+
+        if (order.Status == OrderStatus.Connected || order.ConnectionAccount != null)
+        {
+            TempData["Error"] = $"Order {order.OrderCode} is already Connected and cannot change feasibility status.";
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
@@ -227,19 +270,41 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
-        if (order.ConnectionAccount != null)
+        if (order.ConnectionAccount != null || order.Status == OrderStatus.Connected)
         {
-            TempData["Error"] = $"Order {order.OrderCode} is already activated with Account ID {order.ConnectionAccount.AccountCode}.";
+            TempData["Error"] = $"Order {order.OrderCode} is already activated with Account ID {order.ConnectionAccount?.AccountCode}.";
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
-        var equipment = await _db.Equipments.FindAsync(equipmentId);
-        if (equipment != null && equipment.StockQuantity > 0)
+        if (order.Status != OrderStatus.Feasible)
         {
-            equipment.StockQuantity -= 1;
+            TempData["Error"] = $"Order {order.OrderCode} must pass feasibility/confirmation (Status: Feasible) before activation. Current status: {order.Status}.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
-        int nextAccSerial = await _db.ConnectionAccounts.CountAsync() + 1;
+        int requiredEquipmentQty = Math.Max(1, order.NumberOfConnections);
+        var equipment = await _db.Equipments.FindAsync(equipmentId);
+        if (equipment == null)
+        {
+            TempData["Error"] = "Please select a valid hardware equipment model.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
+        }
+
+        if (equipment.StockQuantity < requiredEquipmentQty)
+        {
+            TempData["Error"] = $"Insufficient hardware stock for '{equipment.EquipmentName}': required {requiredEquipmentQty} unit(s), only {equipment.StockQuantity} unit(s) remaining in stock. Please restock first.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
+        }
+
+        equipment.StockQuantity -= requiredEquipmentQty;
+
+        var existingAccCodes = await _db.ConnectionAccounts.Select(a => a.AccountCode).ToListAsync();
+        int maxAccSerial = existingAccCodes
+            .Select(c => c.Length > 4 && int.TryParse(c.Substring(4), out int n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        int nextAccSerial = maxAccSerial + 1;
         string cityCode = order.RetailShop?.CityCode ?? "028";
         string accountCode = NexusBusinessRules.GenerateAccountCode(order.ServicePlan.ConnectionType, cityCode, nextAccSerial);
 
@@ -249,26 +314,33 @@ public class PortalController : Controller
             accountCode = NexusBusinessRules.GenerateAccountCode(order.ServicePlan.ConnectionType, cityCode, nextAccSerial);
         }
 
+        string customerPin = NexusBusinessRules.GenerateCustomerPin(nextAccSerial);
+        while (await _db.ConnectionAccounts.AnyAsync(a => a.CustomerPin == customerPin))
+        {
+            nextAccSerial++;
+            customerPin = NexusBusinessRules.GenerateCustomerPin(nextAccSerial);
+        }
+
         decimal discountPercent = NexusBusinessRules.CalculateBulkDiscountPercent(order.NumberOfConnections);
 
         var newAccount = new ConnectionAccount
         {
             AccountCode = accountCode,
-            CustomerPin = NexusBusinessRules.GenerateCustomerPin(nextAccSerial),
+            CustomerPin = customerPin,
             ServiceOrderId = order.Id,
-            EquipmentId = equipment?.Id,
+            EquipmentId = equipment.Id,
             Status = ConnectionStatus.Active,
             ActivatedDate = DateTime.Now,
             DiscountPercent = discountPercent
         };
 
         order.Status = OrderStatus.Connected;
-        order.TechnicalNote = $"Connection activated & hardware assigned ({equipment?.EquipmentName ?? "NEXUS Gateway"}).";
+        order.TechnicalNote = $"Connection activated & {requiredEquipmentQty}x hardware assigned ({equipment.EquipmentName}).";
 
         _db.ConnectionAccounts.Add(newAccount);
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Connection Activated • 16-Char Account ID: {accountCode} (Bulk Discount: {discountPercent}%)";
+        TempData["Success"] = $"Connection Activated • 16-Char Account ID: {accountCode} • Deducted {requiredEquipmentQty}x '{equipment.EquipmentName}' from stock (Bulk Discount: {discountPercent}%).";
         return RedirectToAction(nameof(Index), new { tab = "technical" });
     }
 
@@ -313,7 +385,7 @@ public class PortalController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,Technical")]
-    public async Task<IActionResult> TechCreateEquipment(string equipmentName, string category, int stockQuantity, decimal unitPrice, int vendorId)
+    public async Task<IActionResult> TechCreateEquipment(string? equipmentName, string? category, int stockQuantity, decimal unitPrice, int vendorId)
     {
         if (string.IsNullOrWhiteSpace(equipmentName))
         {
@@ -321,9 +393,10 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
+        string cleanName = equipmentName.Trim();
         _db.Equipments.Add(new Equipment
         {
-            EquipmentName = equipmentName.Trim(),
+            EquipmentName = cleanName.Length > 100 ? cleanName.Substring(0, 100) : cleanName,
             Category = string.IsNullOrWhiteSpace(category) ? "Modem" : category.Trim(),
             StockQuantity = Math.Max(0, stockQuantity),
             UnitPrice = Math.Max(1000m, unitPrice),
@@ -331,14 +404,14 @@ public class PortalController : Controller
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Technical Department added new equipment '{equipmentName.Trim()}' (Stock: {Math.Max(0, stockQuantity)}).";
+        TempData["Success"] = $"Technical Department added new equipment '{cleanName}' (Stock: {Math.Max(0, stockQuantity)}).";
         return RedirectToAction(nameof(Index), new { tab = "technical" });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,Technical")]
-    public async Task<IActionResult> TechUpdateEquipment(int equipmentId, string equipmentName, string category, decimal unitPrice, int stockQuantity)
+    public async Task<IActionResult> TechUpdateEquipment(int equipmentId, string? equipmentName, string? category, decimal unitPrice, int stockQuantity)
     {
         var eq = await _db.Equipments.FindAsync(equipmentId);
         if (eq != null)
@@ -373,7 +446,7 @@ public class PortalController : Controller
     [Authorize(Roles = "Admin,Accounts")]
     public async Task<IActionResult> GenerateBill(
         int connectionAccountId,
-        string billingMonth,
+        string? billingMonth,
         bool includeSecurityDeposit = false,
         decimal usageOrCallCharges = 0m,
         decimal equipmentReplacementCharge = 0m)
@@ -389,13 +462,49 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "accounts" });
         }
 
+        if (account.Status != ConnectionStatus.Active)
+        {
+            TempData["Error"] = $"Cannot generate bill for Account {account.AccountCode} because its status is {account.Status} (only Active connections can be billed).";
+            return RedirectToAction(nameof(Index), new { tab = "accounts" });
+        }
+
+        string cleanMonth = string.IsNullOrWhiteSpace(billingMonth) ? DateTime.Now.ToString("MM/yyyy") : billingMonth.Trim();
+        if (cleanMonth.Length > 30) cleanMonth = cleanMonth.Substring(0, 30);
+
+        bool duplicateBillExists = await _db.Bills.AnyAsync(b =>
+            b.ConnectionAccountId == connectionAccountId && b.BillingMonth == cleanMonth);
+        if (duplicateBillExists)
+        {
+            TempData["Error"] = $"An invoice for Account {account.AccountCode} for billing month '{cleanMonth}' already exists.";
+            return RedirectToAction(nameof(Index), new { tab = "accounts" });
+        }
+
+        string ymPrefix = $"NX-INV-{DateTime.Now:yyMM}-";
+        var existingMonthBills = await _db.Bills
+            .Where(b => b.BillNumber.StartsWith(ymPrefix))
+            .Select(b => b.BillNumber)
+            .ToListAsync();
+
+        int maxBillSeq = existingMonthBills
+            .Select(n => int.TryParse(n.Substring(ymPrefix.Length), out int seq) ? seq : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        int nextBillSeq = maxBillSeq + 1;
+        string billNumber = $"{ymPrefix}{nextBillSeq:D4}";
+        while (await _db.Bills.AnyAsync(b => b.BillNumber == billNumber))
+        {
+            nextBillSeq++;
+            billNumber = $"{ymPrefix}{nextBillSeq:D4}";
+        }
+
         var bill = NexusBusinessRules.CalculateBill(
             account,
-            string.IsNullOrWhiteSpace(billingMonth) ? DateTime.Now.ToString("MM/yyyy") : billingMonth.Trim(),
+            cleanMonth,
             includeSecurityDeposit,
             Math.Max(0m, usageOrCallCharges),
             Math.Max(0m, equipmentReplacementCharge));
-        bill.BillNumber = $"NX-INV-{DateTime.Now:yyMM}-{Random.Shared.Next(100, 999)}";
+        bill.BillNumber = billNumber;
 
         _db.Bills.Add(bill);
         await _db.SaveChangesAsync();
@@ -407,95 +516,46 @@ public class PortalController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,RetailEmployee,Accounts")]
-    public async Task<IActionResult> PayBill(int billId, string paymentChannel, string returnTab = "accounts", decimal? paidAmount = null)
+    public async Task<IActionResult> PayBill(int billId, string? paymentChannel, string returnTab = "accounts", decimal? paidAmount = null)
     {
         var bill = await _db.Bills
             .Include(b => b.ConnectionAccount)
             .FirstOrDefaultAsync(b => b.Id == billId);
 
-        if (bill != null)
+        if (bill == null)
         {
-            decimal remainingDue = bill.DueAmount;
-            decimal amountToPay = (paidAmount.HasValue && paidAmount.Value > 0m)
-                ? Math.Min(remainingDue, paidAmount.Value)
-                : remainingDue;
-
-            bill.PaidAmount = Math.Min(bill.TotalAmount, bill.PaidAmount + amountToPay);
-            bill.PaidDate = DateTime.Now;
-            bill.PaymentChannel = string.IsNullOrWhiteSpace(paymentChannel) ? "NEXUS Retail Outlet" : paymentChannel;
-            await _db.SaveChangesAsync();
-
-            string statusSummary = bill.IsPaid
-                ? "PAID IN FULL"
-                : $"PARTIAL PAYMENT • Remaining Due: {NexusBusinessRules.FormatVnd(bill.DueAmount)}";
-
-            TempData["Success"] = $"Recorded payment of {NexusBusinessRules.FormatVnd(amountToPay)} for Invoice {bill.BillNumber} via {bill.PaymentChannel} ({statusSummary}).";
+            TempData["Error"] = "Invoice not found.";
+            return RedirectToAction(nameof(Index), new { tab = returnTab });
         }
+
+        if (bill.IsPaid)
+        {
+            TempData["Error"] = $"Invoice {bill.BillNumber} is already paid in full.";
+            return RedirectToAction(nameof(Index), new { tab = returnTab });
+        }
+
+        if (paidAmount.HasValue && paidAmount.Value <= 0m)
+        {
+            TempData["Error"] = "Payment amount must be greater than 0 VNĐ.";
+            return RedirectToAction(nameof(Index), new { tab = returnTab });
+        }
+
+        decimal remainingDue = bill.DueAmount;
+        decimal amountToPay = paidAmount.HasValue
+            ? Math.Min(remainingDue, paidAmount.Value)
+            : remainingDue;
+
+        bill.PaidAmount = Math.Min(bill.TotalAmount, bill.PaidAmount + amountToPay);
+        bill.PaidDate = DateTime.Now;
+        bill.PaymentChannel = string.IsNullOrWhiteSpace(paymentChannel) ? "NEXUS Retail Outlet" : paymentChannel.Trim();
+        await _db.SaveChangesAsync();
+
+        string statusSummary = bill.IsPaid
+            ? "PAID IN FULL"
+            : $"PARTIAL PAYMENT • Remaining Due: {NexusBusinessRules.FormatVnd(bill.DueAmount)}";
+
+        TempData["Success"] = $"Recorded payment of {NexusBusinessRules.FormatVnd(amountToPay)} for Invoice {bill.BillNumber} via {bill.PaymentChannel} ({statusSummary}).";
 
         return RedirectToAction(nameof(Index), new { tab = returnTab });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreatePlan(
-        string planName,
-        ConnectionType connectionType,
-        string subCategory,
-        string validity,
-        decimal baseCharge,
-        string? callChargeDetails)
-    {
-        var plan = new ServicePlan
-        {
-            PlanName = planName.Trim(),
-            ConnectionType = connectionType,
-            SubCategory = string.IsNullOrWhiteSpace(subCategory) ? "Trọn Gói" : subCategory.Trim(),
-            Validity = string.IsNullOrWhiteSpace(validity) ? "1 Tháng" : validity.Trim(),
-            BaseCharge = Math.Max(1000m, baseCharge),
-            SecurityDeposit = NexusBusinessRules.GetDefaultSecurityDeposit(connectionType),
-            CallChargeDetails = callChargeDetails?.Trim() ?? "Gói cước viễn thông NEXUS TELECOM",
-            IsActive = true
-        };
-
-        _db.ServicePlans.Add(plan);
-        await _db.SaveChangesAsync();
-
-        TempData["Success"] = $"Đã niêm yết gói cước mới: {plan.PlanName} ({NexusBusinessRules.FormatVnd(plan.BaseCharge)} • Cọc {NexusBusinessRules.FormatVnd(plan.SecurityDeposit)})";
-        return RedirectToAction(nameof(Index), new { tab = "admin" });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateRetailShop(string shopName, string cityName, string cityCode, string address, string contactPhone)
-    {
-        string normalizedCode = (cityCode ?? "028").Trim().PadLeft(3, '0');
-        if (normalizedCode.Length > 3) normalizedCode = normalizedCode.Substring(0, 3);
-
-        _db.RetailShops.Add(new RetailShop
-        {
-            ShopName = shopName.Trim(),
-            CityName = cityName.Trim(),
-            CityCode = normalizedCode,
-            Address = address?.Trim() ?? string.Empty,
-            ContactPhone = contactPhone?.Trim() ?? "1800 9988"
-        });
-        await _db.SaveChangesAsync();
-
-        TempData["Success"] = $"Đã khai trương điểm giao dịch {shopName} (Mã vùng: {normalizedCode}).";
-        return RedirectToAction(nameof(Index), new { tab = "admin" });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RestockEquipment(int equipmentId, int addQuantity)
-    {
-        var eq = await _db.Equipments.FindAsync(equipmentId);
-        if (eq != null && addQuantity > 0)
-        {
-            eq.StockQuantity += addQuantity;
-            await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã bổ sung +{addQuantity} thiết bị '{eq.EquipmentName}'. Tồn kho hiện tại: {eq.StockQuantity}.";
-        }
-        return RedirectToAction(nameof(Index), new { tab = "admin" });
     }
 }

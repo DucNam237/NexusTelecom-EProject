@@ -477,6 +477,10 @@
                     const type = row.getAttribute('data-conn-type');
                     row.style.display = (filter === 'all' || type === filter) ? '' : 'none';
                 });
+                const tableCollapseEl = document.getElementById('fullComparisonTable');
+                if (tableCollapseEl && typeof bootstrap !== 'undefined') {
+                    bootstrap.Collapse.getOrCreateInstance(tableCollapseEl, { toggle: false }).show();
+                }
             });
         });
     })();

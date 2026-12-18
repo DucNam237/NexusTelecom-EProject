@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexusFpt.Data;
@@ -86,10 +88,10 @@ public class HomeController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> PlaceOrder(
-        string customerName,
-        string phone,
+        string? customerName,
+        string? phone,
         string? email,
-        string installationAddress,
+        string? installationAddress,
         string? addressProofNumber,
         int servicePlanId,
         int retailShopId,
@@ -101,6 +103,13 @@ public class HomeController : Controller
             TempData["Error"] = "Please register or sign in to a Customer account before placing a service order.";
             return RedirectToAction("Register", "Auth", new { returnUrl = $"/Home/Order?planId={servicePlanId}&connections={numberOfConnections}" });
         }
+
+        if (string.IsNullOrWhiteSpace(customerName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(installationAddress))
+        {
+            TempData["Error"] = "Please fill in Customer Name, Contact Phone, and complete Installation Address.";
+            return RedirectToAction(nameof(Order), new { planId = servicePlanId, connections = numberOfConnections });
+        }
+
         var plan = await _db.ServicePlans.FindAsync(servicePlanId);
         if (plan == null)
         {
@@ -109,15 +118,23 @@ public class HomeController : Controller
         }
 
         var shop = await _db.RetailShops.FindAsync(retailShopId);
+        string cleanCustomerName = customerName.Trim();
+        string cleanPhone = phone.Trim();
+        string cleanAddress = installationAddress.Trim();
 
         // Automatic Regional Infrastructure Check
         var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
             shop,
-            installationAddress.Trim(),
+            cleanAddress,
             plan.ConnectionType,
             hasExistingLandline);
 
-        int nextOrderSerial = await _db.ServiceOrders.CountAsync() + 1;
+        var existingOrderCodes = await _db.ServiceOrders.Select(o => o.OrderCode).ToListAsync();
+        int maxOrderSerial = existingOrderCodes
+            .Select(c => c.Length > 1 && int.TryParse(c.Substring(1), out int n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        int nextOrderSerial = maxOrderSerial + 1;
         string orderCode = NexusBusinessRules.GenerateOrderCode(plan.ConnectionType, nextOrderSerial);
 
         while (await _db.ServiceOrders.AnyAsync(o => o.OrderCode == orderCode))
@@ -129,14 +146,14 @@ public class HomeController : Controller
         var order = new ServiceOrder
         {
             OrderCode = orderCode,
-            CustomerName = customerName.Trim(),
-            Phone = phone.Trim(),
+            CustomerName = cleanCustomerName.Length > 100 ? cleanCustomerName.Substring(0, 100) : cleanCustomerName,
+            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
             Email = email?.Trim() ?? string.Empty,
-            InstallationAddress = installationAddress.Trim(),
+            InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress,
             AddressProofNumber = string.IsNullOrWhiteSpace(addressProofNumber) ? "ID-VERIFIED" : addressProofNumber.Trim(),
             ServicePlanId = servicePlanId,
             RetailShopId = retailShopId,
-            NumberOfConnections = Math.Max(1, numberOfConnections),
+            NumberOfConnections = Math.Clamp(numberOfConnections, 1, 500),
             HasExistingLandline = hasExistingLandline,
             Status = infraCheck.IsEligible ? OrderStatus.AwaitingStaffConfirmation : OrderStatus.NotFeasible,
             TechnicalNote = infraCheck.TechnicalSummary,
@@ -208,17 +225,26 @@ public class HomeController : Controller
 
         if (!vm.HasSearched)
         {
-            // Nếu đang đăng nhập bằng tài khoản Khách hàng (Customer) và có SĐT, ưu tiên hiển thị đơn hàng của khách hàng đó
-            var loggedPhone = User.FindFirst(System.Security.Claims.ClaimTypes.MobilePhone)?.Value;
-            if (User.IsInRole(nameof(UserRole.Customer)) && !string.IsNullOrWhiteSpace(loggedPhone) && await ordersQuery.AnyAsync(o => o.Phone == loggedPhone))
+            bool isInternalStaff = User.IsInRole(nameof(UserRole.Admin))
+                                   || User.IsInRole(nameof(UserRole.RetailEmployee))
+                                   || User.IsInRole(nameof(UserRole.Technical))
+                                   || User.IsInRole(nameof(UserRole.Accounts));
+
+            var loggedPhone = User.FindFirst(ClaimTypes.MobilePhone)?.Value;
+
+            if (isInternalStaff)
+            {
+                vm.MatchedOrders = await ordersQuery.OrderByDescending(o => o.OrderDate).Take(10).ToListAsync();
+            }
+            else if (User.IsInRole(nameof(UserRole.Customer)) && !string.IsNullOrWhiteSpace(loggedPhone))
             {
                 vm.Phone = loggedPhone;
-                vm.HasSearched = true;
                 vm.MatchedOrders = await ordersQuery.Where(o => o.Phone == loggedPhone).OrderByDescending(o => o.OrderDate).ToListAsync();
             }
             else
             {
-                vm.MatchedOrders = await ordersQuery.OrderByDescending(o => o.OrderDate).Take(10).ToListAsync();
+                // Do NOT leak recent customer orders/PII to unauthenticated visitors before searching
+                vm.MatchedOrders = new List<ServiceOrder>();
             }
         }
         else
@@ -271,25 +297,75 @@ public class HomeController : Controller
     }
 
     /// <summary>
-    /// Cho phép Khách hàng tự cập nhật thông tin liên hệ hoặc đổi gói cước (Plan Change) theo đúng đặc tả đề bài
+    /// Cho phép Khách hàng chính chủ (hoặc Admin / Nhân viên Quầy) cập nhật thông tin liên hệ hoặc đổi gói cước
+    /// trước khi đơn được kích hoạt hoàn tất (Connected)
     /// </summary>
     [HttpPost]
+    [Authorize]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateCustomerOrder(int orderId, string phone, string installationAddress, int servicePlanId)
+    public async Task<IActionResult> UpdateCustomerOrder(int orderId, string? phone, string? installationAddress, int servicePlanId)
     {
-        var order = await _db.ServiceOrders.FindAsync(orderId);
-        if (order != null)
+        if (string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(installationAddress))
         {
-            order.Phone = phone.Trim();
-            order.InstallationAddress = installationAddress.Trim();
-            order.ServicePlanId = servicePlanId;
-            await _db.SaveChangesAsync();
+            TempData["Error"] = "Please provide both Contact Phone and Installation Address.";
+            return RedirectToAction(nameof(Track));
+        }
 
-            TempData["Success"] = $"Updated contact details & service plan for Order {order.OrderCode} successfully!";
+        var order = await _db.ServiceOrders
+            .Include(o => o.RetailShop)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
+
+        if (order == null)
+        {
+            TempData["Error"] = "Service order not found.";
+            return RedirectToAction(nameof(Track));
+        }
+
+        bool isStaffOrAdmin = User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.RetailEmployee));
+        string loggedPhone = User.FindFirst(ClaimTypes.MobilePhone)?.Value?.Trim() ?? string.Empty;
+        string loggedUsername = User.FindFirst("Username")?.Value?.Trim() ?? string.Empty;
+        bool isOwner = !string.IsNullOrEmpty(loggedPhone) && (order.Phone == loggedPhone || order.Phone == loggedUsername);
+
+        if (!isStaffOrAdmin && !isOwner)
+        {
+            TempData["Error"] = "Security Access Control: You can only modify service orders belonging to your own account.";
             return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
         }
 
-        return RedirectToAction(nameof(Track));
+        if (order.Status == OrderStatus.Connected || order.Status == OrderStatus.NotFeasible)
+        {
+            TempData["Error"] = $"Order {order.OrderCode} is already {order.Status} and cannot be edited online. Please contact Support 1800 9988.";
+            return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
+        }
+
+        var newPlan = await _db.ServicePlans.FindAsync(servicePlanId);
+        if (newPlan == null)
+        {
+            TempData["Error"] = "Selected service plan is invalid.";
+            return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
+        }
+
+        string cleanPhone = phone.Trim();
+        string cleanAddress = installationAddress.Trim();
+
+        order.Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone;
+        order.InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress;
+        order.ServicePlanId = servicePlanId;
+
+        // Re-verify regional infrastructure when customer changes address or connection type
+        var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
+            order.RetailShop,
+            order.InstallationAddress,
+            newPlan.ConnectionType,
+            order.HasExistingLandline);
+
+        order.Status = infraCheck.IsEligible ? OrderStatus.AwaitingStaffConfirmation : OrderStatus.NotFeasible;
+        order.TechnicalNote = $"[UPDATED & RE-VERIFIED] {infraCheck.TechnicalSummary}";
+
+        await _db.SaveChangesAsync();
+
+        TempData["Success"] = $"Updated contact details & service plan for Order {order.OrderCode} (infrastructure re-verified)!";
+        return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
     }
 
     [HttpPost]

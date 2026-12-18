@@ -64,8 +64,16 @@
 {
     <div class="nx-glass p-5 text-center">
         <i class="bi bi-search display-5 text-muted mb-3 d-block"></i>
-        <h5 class="text-dark fw-bold">No matching Service Order or Connection Account found</h5>
-        <p class="small text-muted mb-0">Please check your Order ID, Account ID, or enter the Contact Phone Number used during registration.</p>
+        @if (!Model.HasSearched && User.Identity?.IsAuthenticated != true)
+        {
+            <h5 class="text-dark fw-bold">Enter Your Order ID, Account ID, or Phone Number to Track</h5>
+            <p class="small text-muted mb-0">For customer privacy, order and billing records are hidden until you search with your unique ID or sign in to your Customer account.</p>
+        }
+        else
+        {
+            <h5 class="text-dark fw-bold">No matching Service Order or Connection Account found</h5>
+            <p class="small text-muted mb-0">Please check your Order ID, Account ID, or enter the Contact Phone Number used during registration.</p>
+        }
     </div>
 }
 else
@@ -92,13 +100,20 @@ else
 
                                     <div class="mb-3">
                                         <div class="small text-light opacity-75 mb-1">ACCOUNT ID (16 CHARACTERS)</div>
-                                        <div class="fs-4 fw-bold font-monospace text-white">
-                                            <span class="text-warning">@acc.AccountCode.Substring(0, 1)</span><span class="text-info">@acc.AccountCode.Substring(1, 3)</span><span>@acc.AccountCode.Substring(4)</span>
-                                        </div>
-                                        <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 0.75rem; color: #e2e8f0;">
-                                            <span><strong class="text-warning">@acc.AccountCode.Substring(0, 1)</strong>: @order.ServicePlan?.ConnectionType</span> •
-                                            <span><strong class="text-info">@acc.AccountCode.Substring(1, 3)</strong>: @order.RetailShop?.CityName City Code</span>
-                                        </div>
+                                        @if (!string.IsNullOrEmpty(acc.AccountCode) && acc.AccountCode.Length >= 4)
+                                        {
+                                            <div class="fs-4 fw-bold font-monospace text-white">
+                                                <span class="text-warning">@acc.AccountCode.Substring(0, 1)</span><span class="text-info">@acc.AccountCode.Substring(1, 3)</span><span>@acc.AccountCode.Substring(4)</span>
+                                            </div>
+                                            <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 0.75rem; color: #e2e8f0;">
+                                                <span><strong class="text-warning">@acc.AccountCode.Substring(0, 1)</strong>: @order.ServicePlan?.ConnectionType</span> •
+                                                <span><strong class="text-info">@acc.AccountCode.Substring(1, 3)</strong>: @order.RetailShop?.CityName City Code</span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="fs-4 fw-bold font-monospace text-white">@acc.AccountCode</div>
+                                        }
                                     </div>
                                 </div>
 
@@ -132,6 +147,7 @@ else
                                     </div>
                                 </div>
                             </div>
+                            }
                         }
                         else
                         {
@@ -179,24 +195,39 @@ else
                                     }
                                 </div>
                             </div>
+                            }
                         }
                     </div>
 
                     <!-- Right Column: Plan Details, Change Plan / Contact & Monthly Bills -->
                     <div class="col-lg-7 d-flex flex-column justify-content-between">
                         <div>
+                            @{
+                                string currentUserPhone = User.FindFirst(System.Security.Claims.ClaimTypes.MobilePhone)?.Value?.Trim() ?? string.Empty;
+                                string currentUsername = User.FindFirst("Username")?.Value?.Trim() ?? string.Empty;
+                                bool canEditThisOrder = User.Identity?.IsAuthenticated == true
+                                    && order.Status != NexusFpt.Models.OrderStatus.Connected
+                                    && order.Status != NexusFpt.Models.OrderStatus.NotFeasible
+                                    && (User.IsInRole("Admin") || User.IsInRole("RetailEmployee")
+                                        || (!string.IsNullOrEmpty(currentUserPhone) && (order.Phone == currentUserPhone || order.Phone == currentUsername)));
+                            }
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="text-muted small">Order ID (11 chars):</span>
                                     <span class="nx-code">@order.OrderCode</span>
                                     <span class="badge bg-primary-subtle text-primary ms-2">@order.NumberOfConnections connections</span>
                                 </div>
-                                <button class="btn btn-sm btn-nx-glass py-1 px-2" type="button" data-bs-toggle="collapse" data-bs-target="#editOrder-@order.Id">
-                                    <i class="bi bi-pencil-square me-1"></i>Change Plan / Edit Contact
-                                </button>
+                                @if (canEditThisOrder)
+                                {
+                                    <button class="btn btn-sm btn-nx-glass py-1 px-2" type="button" data-bs-toggle="collapse" data-bs-target="#editOrder-@order.Id">
+                                        <i class="bi bi-pencil-square me-1"></i>Change Plan / Edit Contact
+                                    </button>
+                                }
                             </div>
 
                             <!-- Customer Self-Service Contact & Plan Change Form -->
+                            @if (canEditThisOrder)
+                            {
                             <div class="collapse mb-3" id="editOrder-@order.Id">
                                 <div class="p-3 rounded-3 bg-light border">
                                     <h6 class="fw-bold text-primary small mb-2">Update Contact Details & Change Service Plan</h6>
@@ -228,6 +259,7 @@ else
                                     </form>
                                 </div>
                             </div>
+                            }
 
                             <div class="row g-3 small mb-3">
                                 <div class="col-sm-6">
@@ -241,6 +273,7 @@ else
                                     <div class="fw-bold text-dark">[@order.RetailShop?.CityCode] @order.RetailShop?.ShopName</div>
                                 </div>
                             </div>
+                            }
 
                             @if (acc != null && acc.Bills.Any())
                             {
@@ -277,7 +310,11 @@ else
                                                         }
                                                         else
                                                         {
-                                                            <span class="badge bg-danger">UNPAID (@NexusBusinessRules.FormatVnd(b.DueAmount))</span>
+                                                            <span class="badge bg-danger">DUE: @NexusBusinessRules.FormatVnd(b.DueAmount)</span>
+                                                            @if (b.PaidAmount > 0)
+                                                            {
+                                                                <div class="text-success mt-1" style="font-size:0.72rem;">Paid: @NexusBusinessRules.FormatVnd(b.PaidAmount)</div>
+                                                            }
                                                         }
                                                     </td>
                                                 </tr>

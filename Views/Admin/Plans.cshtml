@@ -120,7 +120,7 @@
                                     }
                                 </td>
                                 <td>
-                                    <form asp-action="DeletePlan" method="post">
+                                    <form asp-action="DeletePlan" method="post" onsubmit="return confirm('Are you sure you want to delete or toggle this service plan?');">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@p.Id" />
                                         <button type="submit" class="btn btn-sm btn-outline-danger">

@@ -24,6 +24,18 @@ public class NexusDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.Entity<Employee>()
+            .HasIndex(e => e.Username)
+            .IsUnique();
+
+        modelBuilder.Entity<Employee>()
+            .HasIndex(e => e.EmployeeCode)
+            .IsUnique();
+
+        modelBuilder.Entity<Bill>()
+            .HasIndex(b => b.BillNumber)
+            .IsUnique();
+
         modelBuilder.Entity<ServiceOrder>()
             .HasIndex(o => o.OrderCode)
             .IsUnique();
@@ -44,6 +56,47 @@ public static class DbInitializer
     public static void Seed(NexusDbContext db)
     {
         db.Database.EnsureCreated();
+
+        // Ensure SQL Server schema supports PBKDF2 password hashes (NVARCHAR(255)) and unique user/bill keys
+        if (db.Database.IsSqlServer())
+        {
+            db.Database.ExecuteSqlRaw(@"
+                IF EXISTS (
+                    SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_NAME = 'Employees' AND COLUMN_NAME = 'Password' AND CHARACTER_MAXIMUM_LENGTH < 255
+                )
+                BEGIN
+                    ALTER TABLE dbo.Employees ALTER COLUMN Password NVARCHAR(255) NOT NULL;
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Employees_Username' AND object_id = OBJECT_ID('dbo.Employees'))
+                    CREATE UNIQUE INDEX UX_Employees_Username ON dbo.Employees(Username);
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Employees_EmployeeCode' AND object_id = OBJECT_ID('dbo.Employees'))
+                    CREATE UNIQUE INDEX UX_Employees_EmployeeCode ON dbo.Employees(EmployeeCode);
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Bills_BillNumber' AND object_id = OBJECT_ID('dbo.Bills'))
+                    CREATE UNIQUE INDEX UX_Bills_BillNumber ON dbo.Bills(BillNumber);
+            ");
+        }
+
+        // Migrate any legacy plaintext passwords to PBKDF2 hashes cleanly on startup
+        if (db.Employees.Any())
+        {
+            bool hashedAny = false;
+            foreach (var emp in db.Employees.ToList())
+            {
+                if (!PasswordSecurity.IsHashed(emp.Password))
+                {
+                    emp.Password = PasswordSecurity.HashPassword(emp.Password);
+                    hashedAny = true;
+                }
+            }
+            if (hashedAny)
+            {
+                db.SaveChanges();
+            }
+        }
 
         // Nếu CSDL đã tồn tại nhưng đang lưu mệnh giá nhỏ (< 10.000), tự động quy đổi sang VNĐ (nhân 1.000)
         if (db.ServicePlans.Any())
@@ -167,8 +220,8 @@ public static class DbInitializer
                 {
                     EmployeeCode = "KH-0001",
                     FullName = "Nguyễn Hoàng Nam (Khách Hàng)",
-                    Username = "khachhang1",
-                    Password = "123",
+                    Username = "0909123456",
+                    Password = PasswordSecurity.HashPassword("123"),
                     Role = UserRole.Customer,
                     Phone = "0909123456",
                     RetailShopId = defaultShopId
@@ -221,7 +274,7 @@ public static class DbInitializer
         db.SaveChanges();
         EnsureAllVietnamProvinceShops(db);
 
-        // 2. Nhân sự 4 bộ phận
+        // 2. Nhân sự 4 bộ phận + Khách hàng mẫu (băm mật khẩu PBKDF2)
         var employees = new List<Employee>
         {
             new()
@@ -229,7 +282,7 @@ public static class DbInitializer
                 EmployeeCode = "NX-ADM-001",
                 FullName = "Hoàng Minh Quân",
                 Username = "admin",
-                Password = "123",
+                Password = PasswordSecurity.HashPassword("123"),
                 Role = UserRole.Admin,
                 Phone = "0901888999",
                 RetailShopId = shops[0].Id
@@ -239,7 +292,7 @@ public static class DbInitializer
                 EmployeeCode = "NX-RET-002",
                 FullName = "Đặng Ngọc Bảo Trâm",
                 Username = "vpgd",
-                Password = "123",
+                Password = PasswordSecurity.HashPassword("123"),
                 Role = UserRole.RetailEmployee,
                 Phone = "0902666777",
                 RetailShopId = shops[0].Id
@@ -249,7 +302,7 @@ public static class DbInitializer
                 EmployeeCode = "NX-TEC-003",
                 FullName = "Trần Quốc Khánh",
                 Username = "kythuat",
-                Password = "123",
+                Password = PasswordSecurity.HashPassword("123"),
                 Role = UserRole.Technical,
                 Phone = "0903444555",
                 RetailShopId = shops[0].Id
@@ -259,7 +312,7 @@ public static class DbInitializer
                 EmployeeCode = "NX-ACC-004",
                 FullName = "Vũ Phương Linh",
                 Username = "ketoan",
-                Password = "123",
+                Password = PasswordSecurity.HashPassword("123"),
                 Role = UserRole.Accounts,
                 Phone = "0904222333",
                 RetailShopId = shops[0].Id
@@ -268,8 +321,8 @@ public static class DbInitializer
             {
                 EmployeeCode = "KH-0001",
                 FullName = "Nguyễn Hoàng Nam (Khách Hàng)",
-                Username = "khachhang1",
-                Password = "123",
+                Username = "0909123456",
+                Password = PasswordSecurity.HashPassword("123"),
                 Role = UserRole.Customer,
                 Phone = "0909123456",
                 RetailShopId = shops[0].Id

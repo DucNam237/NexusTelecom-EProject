@@ -32,16 +32,16 @@ BEGIN
 END
 GO
 
--- 2. Bảng Nhân sự 4 khối vận hành (Employees)
+-- 2. Bảng Nhân sự 4 khối vận hành & Khách hàng (Employees)
 IF OBJECT_ID('dbo.Employees', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Employees (
         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        EmployeeCode NVARCHAR(50) NOT NULL,
+        EmployeeCode NVARCHAR(50) NOT NULL UNIQUE,
         FullName NVARCHAR(100) NOT NULL,
-        Username NVARCHAR(50) NOT NULL,
-        Password NVARCHAR(100) NOT NULL,
-        Role INT NOT NULL, -- 0: Admin, 1: RetailEmployee, 2: Technical, 3: Accounts
+        Username NVARCHAR(50) NOT NULL UNIQUE,
+        Password NVARCHAR(255) NOT NULL,
+        Role INT NOT NULL, -- 0: Admin, 1: RetailEmployee, 2: Technical, 3: Accounts, 4: Customer
         Phone NVARCHAR(20) NOT NULL,
         RetailShopId INT NULL,
         CONSTRAINT FK_Employees_RetailShops_RetailShopId
@@ -111,13 +111,13 @@ BEGIN
         HasExistingLandline BIT NOT NULL DEFAULT 0,
         ServicePlanId INT NOT NULL,
         RetailShopId INT NOT NULL,
-        Status INT NOT NULL DEFAULT 0, -- 0: PendingFeasibility, 1: Feasible, 2: NotFeasible, 3: Connected
+        Status INT NOT NULL DEFAULT 0, -- 0: PendingFeasibility, 1: Feasible, 2: NotFeasible, 3: Connected, 4: AwaitingStaffConfirmation
         TechnicalNote NVARCHAR(300) NOT NULL,
         OrderDate DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
         CONSTRAINT FK_ServiceOrders_ServicePlans_ServicePlanId
-            FOREIGN KEY (ServicePlanId) REFERENCES dbo.ServicePlans(Id) ON DELETE CASCADE,
+            FOREIGN KEY (ServicePlanId) REFERENCES dbo.ServicePlans(Id) ON DELETE NO ACTION,
         CONSTRAINT FK_ServiceOrders_RetailShops_RetailShopId
-            FOREIGN KEY (RetailShopId) REFERENCES dbo.RetailShops(Id) ON DELETE CASCADE
+            FOREIGN KEY (RetailShopId) REFERENCES dbo.RetailShops(Id) ON DELETE NO ACTION
     );
 END
 GO
@@ -147,7 +147,7 @@ IF OBJECT_ID('dbo.Bills', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Bills (
         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        BillNumber NVARCHAR(30) NOT NULL,
+        BillNumber NVARCHAR(30) NOT NULL UNIQUE,
         ConnectionAccountId INT NOT NULL,
         BillingMonth NVARCHAR(30) NOT NULL,
         PlanRentalAmount DECIMAL(18,2) NOT NULL,
@@ -189,10 +189,10 @@ GO
 IF NOT EXISTS (SELECT 1 FROM dbo.RetailShops)
 BEGIN
     INSERT INTO dbo.RetailShops (ShopName, CityName, CityCode, Address, ContactPhone) VALUES
-    (N'NEXUS Flagship Hub — Sài Gòn Center', N'TP. Hồ Chí Minh', N'028', N'Tòa nhà Deutsches Haus, 33 Lê Duẩn, Quận 1, TP.HCM', N'1800 9988 (Ext 028)'),
-    (N'NEXUS Digital Lounge — Cầu Giấy', N'Hà Nội', N'024', N'Tầng 1 Capital Place, 29 Liễu Giai, Ba Đình, Hà Nội', N'1800 9988 (Ext 024)'),
-    (N'NEXUS Experience Store — Sông Hàn', N'Đà Nẵng', N'023', N'74 Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng', N'1800 9988 (Ext 023)'),
-    (N'NEXUS Mekong Hub — Ninh Kiều', N'Cần Thơ', N'029', N'209 Đường 30 Tháng 4, Quận Ninh Kiều, TP. Cần Thơ', N'1800 9988 (Ext 029)');
+    (N'NEXUS Retail Outlet — TP. Hồ Chí Minh', N'TP. Hồ Chí Minh', N'028', N'33 Lê Duẩn, Phường Sài Gòn, TP. Hồ Chí Minh', N'1800 9988 (028)'),
+    (N'NEXUS Retail Outlet — TP. Hà Nội', N'TP. Hà Nội', N'024', N'29 Liễu Giai, Phường Ba Đình, TP. Hà Nội', N'1800 9988 (024)'),
+    (N'NEXUS Retail Outlet — TP. Đà Nẵng', N'TP. Đà Nẵng', N'023', N'74 Bạch Đằng, Phường Hải Châu, TP. Đà Nẵng', N'1800 9988 (023)'),
+    (N'NEXUS Retail Outlet — TP. Cần Thơ', N'TP. Cần Thơ', N'029', N'209 Đường 30 Tháng 4, Phường Ninh Kiều, TP. Cần Thơ', N'1800 9988 (029)');
 
     INSERT INTO dbo.Employees (EmployeeCode, FullName, Username, Password, Role, Phone, RetailShopId) VALUES
     (N'NX-ADM-001', N'Hoàng Minh Quân', N'admin', N'123', 0, N'0901888999', 1),

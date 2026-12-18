@@ -172,7 +172,7 @@ public static class NexusBusinessRules
 
         return new Bill
         {
-            BillNumber = $"NX-INV-{DateTime.Now:yyMM}-{Random.Shared.Next(100, 999)}",
+            BillNumber = string.Empty,
             ConnectionAccountId = account.Id,
             BillingMonth = billingMonth,
             PlanRentalAmount = rental,

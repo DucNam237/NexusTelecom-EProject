@@ -144,7 +144,7 @@
                         <i class="bi bi-file-earmark-text text-primary"></i>
                     </div>
                     <div class="fs-3 fw-bold text-dark">@Model.Orders.Count</div>
-                    <div class="small text-warning-emphasis fw-semibold">Pending Survey: @Model.Orders.Count(o => o.Status == NexusFpt.Models.OrderStatus.PendingFeasibility)</div>
+                    <div class="small text-warning-emphasis fw-semibold">Awaiting Action: @Model.Orders.Count(o => o.Status == NexusFpt.Models.OrderStatus.AwaitingStaffConfirmation || o.Status == NexusFpt.Models.OrderStatus.PendingFeasibility)</div>
                 </div>
             </div>
             <div class="col-6 col-xl-3">
@@ -822,9 +822,16 @@
                         <form asp-action="GenerateBill" method="post">
                             @Html.AntiForgeryToken()
                             <div class="mb-3">
-                                <label class="form-label small fw-bold">Select Connection Account *</label>
+                                <label class="form-label small fw-bold">Select Active Connection Account *</label>
+                                @{
+                                    var activeAccounts = Model.Accounts.Where(a => a.Status == NexusFpt.Models.ConnectionStatus.Active).ToList();
+                                }
                                 <select name="connectionAccountId" class="form-select form-select-sm" required>
-                                    @foreach (var a in Model.Accounts)
+                                    @if (!activeAccounts.Any())
+                                    {
+                                        <option value="" disabled selected>No active connection accounts available</option>
+                                    }
+                                    @foreach (var a in activeAccounts)
                                     {
                                         <option value="@a.Id">
                                             @a.AccountCode — @a.ServiceOrder?.CustomerName (@a.ServiceOrder?.NumberOfConnections lines • Discount @a.DiscountPercent%)

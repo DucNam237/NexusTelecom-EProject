@@ -42,15 +42,22 @@ public class AdminController : Controller
     [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(string username, string password)
+    public async Task<IActionResult> Login(string? username, string? password)
     {
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        {
+            TempData["Error"] = "Please enter both Admin Username and Password.";
+            return View();
+        }
+
+        string cleanUsername = username.Trim().ToLowerInvariant();
         var admin = await _db.Employees
             .Include(e => e.RetailShop)
-            .FirstOrDefaultAsync(e => e.Username == username && e.Password == password && e.Role == UserRole.Admin);
+            .FirstOrDefaultAsync(e => e.Username.ToLower() == cleanUsername && e.Role == UserRole.Admin);
 
-        if (admin == null)
+        if (admin == null || !PasswordSecurity.VerifyPassword(admin.Password, password))
         {
-            TempData["Error"] = "Tài khoản không tồn tại hoặc không có quyền Quản trị viên (Admin)!";
+            TempData["Error"] = "Invalid Admin credentials or insufficient privileges!";
             return View();
         }
 
@@ -59,8 +66,9 @@ public class AdminController : Controller
             new(ClaimTypes.NameIdentifier, admin.Id.ToString()),
             new(ClaimTypes.Name, admin.FullName),
             new("Username", admin.Username),
+            new("EmployeeCode", admin.EmployeeCode),
             new(ClaimTypes.Role, admin.Role.ToString()),
-            new("ShopName", admin.RetailShop?.ShopName ?? "Trụ sở Trung tâm NEXUS")
+            new("ShopName", admin.RetailShop?.ShopName ?? "NEXUS Central Headquarters")
         };
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
@@ -68,7 +76,7 @@ public class AdminController : Controller
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity));
 
-        TempData["Success"] = $"Chào mừng Quản trị viên {admin.FullName} truy cập Hệ thống Quản trị NEXUS!";
+        TempData["Success"] = $"Welcome Administrator {admin.FullName} to NEXUS Admin Control Center!";
         return RedirectToAction(nameof(Index));
     }
 
@@ -120,45 +128,56 @@ public class AdminController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreatePlan(
-        string planName,
+        string? planName,
         ConnectionType connectionType,
-        string subCategory,
-        string validity,
+        string? subCategory,
+        string? validity,
         decimal baseCharge,
         string? callChargeDetails)
     {
+        if (string.IsNullOrWhiteSpace(planName))
+        {
+            TempData["Error"] = "Please enter a valid Service Plan Name.";
+            return RedirectToAction(nameof(Plans));
+        }
+
         var plan = new ServicePlan
         {
             PlanName = planName.Trim(),
             ConnectionType = connectionType,
-            SubCategory = string.IsNullOrWhiteSpace(subCategory) ? "Trọn Gói" : subCategory.Trim(),
-            Validity = string.IsNullOrWhiteSpace(validity) ? "1 Tháng" : validity.Trim(),
+            SubCategory = string.IsNullOrWhiteSpace(subCategory) ? "Unlimited" : subCategory.Trim(),
+            Validity = string.IsNullOrWhiteSpace(validity) ? "1 Month" : validity.Trim(),
             BaseCharge = Math.Max(1000m, baseCharge),
             SecurityDeposit = NexusBusinessRules.GetDefaultSecurityDeposit(connectionType),
-            CallChargeDetails = callChargeDetails?.Trim() ?? "Gói cước viễn thông NEXUS TELECOM",
+            CallChargeDetails = string.IsNullOrWhiteSpace(callChargeDetails) ? "NEXUS TELECOM Standard Plan" : callChargeDetails.Trim(),
             IsActive = true
         };
 
         _db.ServicePlans.Add(plan);
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm gói cước mới: {plan.PlanName} ({NexusBusinessRules.FormatVnd(plan.BaseCharge)})";
+        TempData["Success"] = $"Added new service plan: {plan.PlanName} ({NexusBusinessRules.FormatVnd(plan.BaseCharge)})";
         return RedirectToAction(nameof(Plans));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdatePlan(int id, string planName, decimal baseCharge, string validity, string callChargeDetails)
+    public async Task<IActionResult> UpdatePlan(int id, string? planName, decimal baseCharge, string? validity, string? callChargeDetails)
     {
         var plan = await _db.ServicePlans.FindAsync(id);
         if (plan != null)
         {
+            if (string.IsNullOrWhiteSpace(planName))
+            {
+                TempData["Error"] = "Plan Name cannot be empty.";
+                return RedirectToAction(nameof(Plans));
+            }
             plan.PlanName = planName.Trim();
             plan.BaseCharge = Math.Max(1000m, baseCharge);
-            plan.Validity = validity.Trim();
+            plan.Validity = string.IsNullOrWhiteSpace(validity) ? plan.Validity : validity.Trim();
             plan.CallChargeDetails = callChargeDetails?.Trim() ?? string.Empty;
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã cập nhật gói cước '{plan.PlanName}' thành công!";
+            TempData["Success"] = $"Updated service plan '{plan.PlanName}' successfully!";
         }
         return RedirectToAction(nameof(Plans));
     }
@@ -175,13 +194,13 @@ public class AdminController : Controller
             {
                 plan.IsActive = !plan.IsActive;
                 await _db.SaveChangesAsync();
-                TempData["Success"] = $"Gói cước '{plan.PlanName}' đang có hợp đồng sử dụng nên đã được chuyển sang trạng thái: {(plan.IsActive ? "Đang mở bán" : "Ngưng kinh doanh")}.";
+                TempData["Success"] = $"Plan '{plan.PlanName}' has existing orders, so its visibility was toggled to: {(plan.IsActive ? "Active" : "Hidden")}.";
             }
             else
             {
                 _db.ServicePlans.Remove(plan);
                 await _db.SaveChangesAsync();
-                TempData["Success"] = $"Đã xóa gói cước '{plan.PlanName}'.";
+                TempData["Success"] = $"Deleted service plan '{plan.PlanName}'.";
             }
         }
         return RedirectToAction(nameof(Plans));
@@ -198,8 +217,14 @@ public class AdminController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateShop(string shopName, string cityName, string cityCode, string address, string contactPhone)
+    public async Task<IActionResult> CreateShop(string? shopName, string? cityName, string? cityCode, string? address, string? contactPhone)
     {
+        if (string.IsNullOrWhiteSpace(shopName) || string.IsNullOrWhiteSpace(cityName))
+        {
+            TempData["Error"] = "Please enter both Retail Outlet Name and Province/City.";
+            return RedirectToAction(nameof(Shops));
+        }
+
         string normalizedCode = (cityCode ?? "028").Trim().PadLeft(3, '0');
         if (normalizedCode.Length > 3) normalizedCode = normalizedCode.Substring(0, 3);
 
@@ -209,11 +234,11 @@ public class AdminController : Controller
             CityName = cityName.Trim(),
             CityCode = normalizedCode,
             Address = address?.Trim() ?? string.Empty,
-            ContactPhone = contactPhone?.Trim() ?? "1800 9988"
+            ContactPhone = string.IsNullOrWhiteSpace(contactPhone) ? "1800 9988" : contactPhone.Trim()
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm Điểm giao dịch {shopName} (Mã vùng: {normalizedCode}).";
+        TempData["Success"] = $"Added new Retail Outlet '{shopName.Trim()}' (City Code: {normalizedCode}).";
         return RedirectToAction(nameof(Shops));
     }
 
@@ -229,8 +254,14 @@ public class AdminController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateVendor(string vendorName, string contactPerson, string phone, string address)
+    public async Task<IActionResult> CreateVendor(string? vendorName, string? contactPerson, string? phone, string? address)
     {
+        if (string.IsNullOrWhiteSpace(vendorName))
+        {
+            TempData["Error"] = "Please enter Vendor Company Name.";
+            return RedirectToAction(nameof(Inventory));
+        }
+
         _db.Vendors.Add(new Vendor
         {
             VendorName = vendorName.Trim(),
@@ -240,25 +271,31 @@ public class AdminController : Controller
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm Nhà cung cấp thiết bị: {vendorName}";
+        TempData["Success"] = $"Registered hardware vendor: {vendorName.Trim()}.";
         return RedirectToAction(nameof(Inventory));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateEquipment(string equipmentName, string category, int stockQuantity, decimal unitPrice, int vendorId)
+    public async Task<IActionResult> CreateEquipment(string? equipmentName, string? category, int stockQuantity, decimal unitPrice, int vendorId)
     {
+        if (string.IsNullOrWhiteSpace(equipmentName))
+        {
+            TempData["Error"] = "Please enter Equipment Name.";
+            return RedirectToAction(nameof(Inventory));
+        }
+
         _db.Equipments.Add(new Equipment
         {
             EquipmentName = equipmentName.Trim(),
-            Category = category.Trim(),
+            Category = string.IsNullOrWhiteSpace(category) ? "Modem" : category.Trim(),
             StockQuantity = Math.Max(0, stockQuantity),
             UnitPrice = Math.Max(1000m, unitPrice),
             VendorId = vendorId
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm thiết bị mới '{equipmentName}' vào kho.";
+        TempData["Success"] = $"Added new equipment '{equipmentName.Trim()}' to inventory.";
         return RedirectToAction(nameof(Inventory));
     }
 
@@ -271,7 +308,7 @@ public class AdminController : Controller
         {
             eq.StockQuantity += addQuantity;
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã nhập thêm +{addQuantity} thiết bị '{eq.EquipmentName}'. Tồn kho mới: {eq.StockQuantity}.";
+            TempData["Success"] = $"Restocked +{addQuantity} units for '{eq.EquipmentName}'. New stock level: {eq.StockQuantity}.";
         }
         return RedirectToAction(nameof(Inventory));
     }
@@ -289,21 +326,27 @@ public class AdminController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateEmployee(
-        string employeeCode,
-        string fullName,
-        string username,
-        string password,
+        string? employeeCode,
+        string? fullName,
+        string? username,
+        string? password,
         UserRole role,
-        string phone,
+        string? phone,
         int retailShopId)
     {
-        if (await _db.Employees.AnyAsync(e => e.Username == username.Trim()))
+        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(username))
         {
-            TempData["Error"] = $"Tên đăng nhập '{username}' đã tồn tại!";
+            TempData["Error"] = "Please enter both Employee Full Name and Username.";
             return RedirectToAction(nameof(Employees));
         }
 
-        int count = await _db.Employees.CountAsync() + 1;
+        string cleanUsername = username.Trim();
+        if (await _db.Employees.AnyAsync(e => e.Username.ToLower() == cleanUsername.ToLower()))
+        {
+            TempData["Error"] = $"Username '{cleanUsername}' already exists!";
+            return RedirectToAction(nameof(Employees));
+        }
+
         string prefix = role switch
         {
             UserRole.RetailEmployee => "NX-RET",
@@ -312,45 +355,85 @@ public class AdminController : Controller
             UserRole.Admin => "NX-ADM",
             _ => "KH"
         };
-        string generatedCode = string.IsNullOrWhiteSpace(employeeCode) ? $"{prefix}-{count:D3}" : employeeCode.Trim();
+
+        string generatedCode;
+        if (!string.IsNullOrWhiteSpace(employeeCode))
+        {
+            generatedCode = employeeCode.Trim();
+            if (await _db.Employees.AnyAsync(e => e.EmployeeCode == generatedCode))
+            {
+                TempData["Error"] = $"Employee Code '{generatedCode}' already exists!";
+                return RedirectToAction(nameof(Employees));
+            }
+        }
+        else
+        {
+            var existingCodes = await _db.Employees
+                .Where(e => e.EmployeeCode.StartsWith(prefix + "-"))
+                .Select(e => e.EmployeeCode)
+                .ToListAsync();
+
+            int maxNum = existingCodes
+                .Select(c => int.TryParse(c.Substring(prefix.Length + 1), out int n) ? n : 0)
+                .DefaultIfEmpty(0)
+                .Max();
+
+            int nextNum = maxNum + 1;
+            generatedCode = $"{prefix}-{nextNum:D3}";
+            while (await _db.Employees.AnyAsync(e => e.EmployeeCode == generatedCode))
+            {
+                nextNum++;
+                generatedCode = $"{prefix}-{nextNum:D3}";
+            }
+        }
+
         string assignedPwd = string.IsNullOrWhiteSpace(password) ? "123" : password.Trim();
 
         _db.Employees.Add(new Employee
         {
             EmployeeCode = generatedCode,
             FullName = fullName.Trim(),
-            Username = username.Trim(),
-            Password = assignedPwd,
+            Username = cleanUsername,
+            Password = PasswordSecurity.HashPassword(assignedPwd),
             Role = role,
             Phone = phone?.Trim() ?? string.Empty,
             RetailShopId = retailShopId
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã cấp tài khoản Nhân viên mới: {fullName} ({generatedCode}) • Tài khoản: '{username.Trim()}' / Mật khẩu: '{assignedPwd}' • Phân quyền bộ phận: {role}.";
+        TempData["Success"] = $"Provisioned new staff account: {fullName.Trim()} ({generatedCode}) • Department Role: {role}.";
         return RedirectToAction(nameof(Employees));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateEmployeeRole(int id, UserRole role, string password)
+    public async Task<IActionResult> UpdateEmployeeRole(int id, UserRole role, string? password)
     {
         var emp = await _db.Employees.FindAsync(id);
         if (emp != null)
         {
             if (emp.Username == "admin" && role != UserRole.Admin)
             {
-                TempData["Error"] = "Không thể hạ quyền tài khoản Chủ Admin gốc (admin)!";
+                TempData["Error"] = "Cannot downgrade the root Admin account role (admin)!";
                 return RedirectToAction(nameof(Employees));
             }
 
-            emp.Role = role;
+            if (emp.Username != "admin")
+            {
+                emp.Role = role;
+            }
+
+            bool pwdChanged = false;
             if (!string.IsNullOrWhiteSpace(password))
             {
-                emp.Password = password.Trim();
+                emp.Password = PasswordSecurity.HashPassword(password.Trim());
+                pwdChanged = true;
             }
+
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã cập nhật phân quyền cho '{emp.FullName}' ({emp.Username}) sang bộ phận: {role}.";
+            TempData["Success"] = pwdChanged
+                ? $"Updated role ({emp.Role}) and password for '{emp.FullName}'."
+                : $"Updated department role for '{emp.FullName}' to {emp.Role}.";
         }
         return RedirectToAction(nameof(Employees));
     }
@@ -364,11 +447,11 @@ public class AdminController : Controller
         {
             _db.Employees.Remove(emp);
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã xóa nhân viên {emp.FullName}.";
+            TempData["Success"] = $"Removed account for {emp.FullName} ({emp.EmployeeCode}).";
         }
         else
         {
-            TempData["Error"] = "Không thể xóa tài khoản Quản trị viên gốc (admin)!";
+            TempData["Error"] = "Cannot delete the root System Administrator account (admin)!";
         }
         return RedirectToAction(nameof(Employees));
     }
