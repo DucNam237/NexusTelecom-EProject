@@ -563,7 +563,7 @@ public class PortalController : Controller
 
         bill.PaidAmount = Math.Min(bill.TotalAmount, bill.PaidAmount + amountToPay);
         bill.PaidDate = DateTime.Now;
-        bill.PaymentChannel = string.IsNullOrWhiteSpace(paymentChannel) ? "NEXUS Retail Outlet" : paymentChannel.Trim();
+        bill.PaymentChannel = string.IsNullOrWhiteSpace(paymentChannel) ? "NEXUS Retail Outlet" : NexusBusinessRules.Truncate(paymentChannel, 100);
         await _db.SaveChangesAsync();
 
         string statusSummary = bill.IsPaid

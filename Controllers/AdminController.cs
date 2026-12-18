@@ -225,7 +225,7 @@ public class AdminController : Controller
             return RedirectToAction(nameof(Shops));
         }
 
-        string normalizedCode = (cityCode ?? "028").Trim().PadLeft(3, '0');
+        string normalizedCode = (string.IsNullOrWhiteSpace(cityCode) ? "028" : cityCode.Trim()).PadLeft(3, '0');
         if (normalizedCode.Length > 3) normalizedCode = normalizedCode.Substring(0, 3);
 
         _db.RetailShops.Add(new RetailShop

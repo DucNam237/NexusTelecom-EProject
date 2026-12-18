@@ -28,6 +28,29 @@
         }
     </div>
 
+    @{
+        bool isSignedInUser = User.Identity?.IsAuthenticated == true;
+        bool isStaffSearch = User.IsInRole("Admin") || User.IsInRole("RetailEmployee") || User.IsInRole("Technical") || User.IsInRole("Accounts");
+    }
+    @if (!isSignedInUser)
+    {
+        <form asp-action="Track" method="get" class="row g-2 align-items-end">
+            <div class="col-md-7">
+                <label class="form-label small fw-bold">Order ID (11 chars) or Connection Account ID (16 chars)</label>
+                <input type="text" name="searchCode" value="@Model.SearchCode" class="form-control form-control-sm" placeholder="Enter exact 11-char Order ID or 16-char Account ID..." required />
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-sm btn-nx-primary w-100 py-2">
+                    <i class="bi bi-search me-1"></i>Track Exact ID
+                </button>
+            </div>
+            <div class="col-md-2">
+                <a asp-controller="Auth" asp-action="Login" class="btn btn-sm btn-nx-glass w-100 py-2">Sign In</a>
+            </div>
+        </form>
+    }
+    else
+    {
     <form asp-action="Track" method="get" class="row g-3 align-items-end">
         <div class="col-md-3">
             <label class="form-label small fw-bold">1. Order ID (11 chars) / Account ID (16 chars)</label>
@@ -64,9 +87,10 @@
             <input type="date" name="toDate" value="@Model.ToDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
         </div>
         <div class="col-md-6 text-md-end">
-            <a asp-action="Track" class="btn btn-sm btn-nx-glass">Reset & Show Recent Records</a>
+            <a asp-action="Track" class="btn btn-sm btn-nx-glass">@(isStaffSearch ? "Reset & Show Recent Records" : "Show All My Orders")</a>
         </div>
     </form>
+    }
 </div>
 
 @if (!Model.MatchedOrders.Any())
@@ -75,13 +99,13 @@
         <i class="bi bi-search display-5 text-muted mb-3 d-block"></i>
         @if (!Model.HasSearched && User.Identity?.IsAuthenticated != true)
         {
-            <h5 class="text-dark fw-bold">Enter Your Order ID, Account ID, or Phone Number to Track</h5>
-            <p class="small text-muted mb-0">For customer privacy, order and billing records are hidden until you search with your unique ID or sign in to your Customer account.</p>
+            <h5 class="text-dark fw-bold">Enter Your 11-Char Order ID or 16-Char Account ID to Track</h5>
+            <p class="small text-muted mb-0">For customer privacy, order and billing records are hidden until you search with your exact Order ID / Account ID or sign in to your Customer account.</p>
         }
         else
         {
             <h5 class="text-dark fw-bold">No matching Service Order or Connection Account found</h5>
-            <p class="small text-muted mb-0">Please check your Order ID, Account ID, or enter the Contact Phone Number used during registration.</p>
+            <p class="small text-muted mb-0">Please check your exact 11-char Order ID / 16-char Account ID or sign in to view your registered contracts.</p>
         }
     </div>
 }

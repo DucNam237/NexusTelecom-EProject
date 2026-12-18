@@ -623,12 +623,20 @@
                                             <form asp-action="ActivateConnection" method="post" class="d-flex flex-column gap-2">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="orderId" value="@o.Id" />
+                                                @{
+                                                    int reqQty = Math.Max(1, o.NumberOfConnections);
+                                                    bool hasAnyStock = Model.Equipments.Any(eq => eq.StockQuantity >= reqQty);
+                                                    bool selectedFirstStocked = false;
+                                                }
                                                 <select name="equipmentId" class="form-select form-select-sm" required>
+                                                    <option value="" disabled selected="@(!hasAnyStock)">-- Select Equipment --</option>
                                                     @foreach (var eq in Model.Equipments)
                                                     {
-                                                        bool enoughStock = eq.StockQuantity >= Math.Max(1, o.NumberOfConnections);
-                                                        <option value="@eq.Id" disabled="@(!enoughStock)">
-                                                            @eq.EquipmentName (Stock: @eq.StockQuantity@(enoughStock ? "" : $" — Need {o.NumberOfConnections}"))
+                                                        bool enoughStock = eq.StockQuantity >= reqQty;
+                                                        bool autoSelect = enoughStock && !selectedFirstStocked;
+                                                        if (autoSelect) { selectedFirstStocked = true; }
+                                                        <option value="@eq.Id" disabled="@(!enoughStock)" selected="@autoSelect">
+                                                            @eq.EquipmentName (Stock: @eq.StockQuantity@(enoughStock ? "" : $" — Need {reqQty}"))
                                                         </option>
                                                     }
                                                 </select>

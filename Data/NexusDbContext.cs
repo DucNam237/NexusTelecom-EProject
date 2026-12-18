@@ -69,7 +69,7 @@ public static class DbInitializer
     {
         db.Database.EnsureCreated();
 
-        // Ensure SQL Server schema supports PBKDF2 password hashes (NVARCHAR(255)) and unique user/bill keys
+        // Ensure SQL Server / SQLite schemas support PBKDF2 hashes, unique indexes (without duplicates), and CustomerUserId
         if (db.Database.IsSqlServer())
         {
             db.Database.ExecuteSqlRaw(@"
@@ -81,18 +81,43 @@ public static class DbInitializer
                     ALTER TABLE dbo.Employees ALTER COLUMN Password NVARCHAR(255) NOT NULL;
                 END
 
-                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Employees_Username' AND object_id = OBJECT_ID('dbo.Employees'))
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name IN ('IX_Employees_Username', 'UX_Employees_Username') AND object_id = OBJECT_ID('dbo.Employees'))
+                   AND NOT EXISTS (SELECT 1 FROM dbo.Employees GROUP BY Username HAVING COUNT(*) > 1)
                     CREATE UNIQUE INDEX UX_Employees_Username ON dbo.Employees(Username);
 
-                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Employees_EmployeeCode' AND object_id = OBJECT_ID('dbo.Employees'))
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name IN ('IX_Employees_EmployeeCode', 'UX_Employees_EmployeeCode') AND object_id = OBJECT_ID('dbo.Employees'))
+                   AND NOT EXISTS (SELECT 1 FROM dbo.Employees GROUP BY EmployeeCode HAVING COUNT(*) > 1)
                     CREATE UNIQUE INDEX UX_Employees_EmployeeCode ON dbo.Employees(EmployeeCode);
 
-                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Bills_BillNumber' AND object_id = OBJECT_ID('dbo.Bills'))
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name IN ('IX_Bills_BillNumber', 'UX_Bills_BillNumber') AND object_id = OBJECT_ID('dbo.Bills'))
+                   AND NOT EXISTS (SELECT 1 FROM dbo.Bills GROUP BY BillNumber HAVING COUNT(*) > 1)
                     CREATE UNIQUE INDEX UX_Bills_BillNumber ON dbo.Bills(BillNumber);
 
                 IF COL_LENGTH('dbo.ServiceOrders', 'CustomerUserId') IS NULL
                     ALTER TABLE dbo.ServiceOrders ADD CustomerUserId INT NULL;
             ");
+        }
+        else if (db.Database.IsSqlite())
+        {
+            var conn = db.Database.GetDbConnection();
+            bool shouldClose = conn.State != System.Data.ConnectionState.Open;
+            if (shouldClose) conn.Open();
+            try
+            {
+                using var checkCmd = conn.CreateCommand();
+                checkCmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('ServiceOrders') WHERE name = 'CustomerUserId';";
+                long colCount = Convert.ToInt64(checkCmd.ExecuteScalar() ?? 0L);
+                if (colCount == 0L)
+                {
+                    using var alterCmd = conn.CreateCommand();
+                    alterCmd.CommandText = "ALTER TABLE ServiceOrders ADD COLUMN CustomerUserId INTEGER NULL;";
+                    alterCmd.ExecuteNonQuery();
+                }
+            }
+            finally
+            {
+                if (shouldClose) conn.Close();
+            }
         }
 
         // Migrate any legacy plaintext passwords to PBKDF2 hashes cleanly on startup
@@ -153,13 +178,12 @@ public static class DbInitializer
                 db.SaveChanges();
             }
 
-            // One-time safe migration only if legacy Vietnamese names remain or official seed count is incomplete.
-            // Never overwrite Admin edits (renamed plans, edited prices, or IsActive = false).
+            // One-time safe migration ONLY if legacy Vietnamese plan names remain (never resurrect intentionally deleted plans).
             var allDbPlans = db.ServicePlans.OrderBy(p => p.Id).ToList();
             bool hasLegacyVietnamesePlans = allDbPlans.Any(p =>
                 p.PlanName.Contains("Cáp Quang") || p.PlanName.Contains("Internet Qua") ||
                 p.PlanName.Contains("Internet Điện") || p.PlanName.Contains("Điện Thoại Bàn"));
-            if (allDbPlans.Any() && (hasLegacyVietnamesePlans || allDbPlans.Count < 18))
+            if (allDbPlans.Any() && hasLegacyVietnamesePlans)
             {
                 foreach (var spec in GetOfficialSpecPlans())
                 {

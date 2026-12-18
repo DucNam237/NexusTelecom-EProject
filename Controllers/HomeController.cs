@@ -429,10 +429,10 @@ public class HomeController : Controller
 
         _db.CustomerFeedbacks.Add(new CustomerFeedback
         {
-            CustomerName = customerName.Trim(),
-            PhoneOrAccountCode = phoneOrAccountCode?.Trim() ?? string.Empty,
-            Subject = string.IsNullOrWhiteSpace(subject) ? "NEXUS Service Experience Review" : subject.Trim(),
-            Content = content.Trim(),
+            CustomerName = NexusBusinessRules.Truncate(customerName, 100),
+            PhoneOrAccountCode = NexusBusinessRules.Truncate(phoneOrAccountCode, 30),
+            Subject = string.IsNullOrWhiteSpace(subject) ? "NEXUS Service Experience Review" : NexusBusinessRules.Truncate(subject, 150),
+            Content = NexusBusinessRules.Truncate(content, 1000),
             Rating = Math.Clamp(rating, 1, 5),
             CreatedAt = DateTime.Now
         });
