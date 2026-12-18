@@ -40,6 +40,18 @@ public class NexusDbContext : DbContext
             .HasIndex(o => o.OrderCode)
             .IsUnique();
 
+        modelBuilder.Entity<ServiceOrder>()
+            .HasOne(o => o.ServicePlan)
+            .WithMany()
+            .HasForeignKey(o => o.ServicePlanId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ServiceOrder>()
+            .HasOne(o => o.RetailShop)
+            .WithMany()
+            .HasForeignKey(o => o.RetailShopId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<ConnectionAccount>()
             .HasIndex(a => a.AccountCode)
             .IsUnique();
@@ -77,6 +89,9 @@ public static class DbInitializer
 
                 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Bills_BillNumber' AND object_id = OBJECT_ID('dbo.Bills'))
                     CREATE UNIQUE INDEX UX_Bills_BillNumber ON dbo.Bills(BillNumber);
+
+                IF COL_LENGTH('dbo.ServiceOrders', 'CustomerUserId') IS NULL
+                    ALTER TABLE dbo.ServiceOrders ADD CustomerUserId INT NULL;
             ");
         }
 
@@ -138,52 +153,43 @@ public static class DbInitializer
                 db.SaveChanges();
             }
 
-            // Sync & verify all 18 official NEXUS Specification ServicePlans strictly by (ConnectionType, BaseCharge)
+            // One-time safe migration only if legacy Vietnamese names remain or official seed count is incomplete.
+            // Never overwrite Admin edits (renamed plans, edited prices, or IsActive = false).
             var allDbPlans = db.ServicePlans.OrderBy(p => p.Id).ToList();
-            if (allDbPlans.Any())
+            bool hasLegacyVietnamesePlans = allDbPlans.Any(p =>
+                p.PlanName.Contains("Cáp Quang") || p.PlanName.Contains("Internet Qua") ||
+                p.PlanName.Contains("Internet Điện") || p.PlanName.Contains("Điện Thoại Bàn"));
+            if (allDbPlans.Any() && (hasLegacyVietnamesePlans || allDbPlans.Count < 18))
             {
-                var officialSpecPlans = new (ConnectionType Type, decimal BaseCharge, decimal Deposit, string Name, string Sub, string Val, string Details)[]
+                foreach (var spec in GetOfficialSpecPlans())
                 {
-                    // --- DIAL-UP CONNECTION (7 plans • Security Deposit: 325,000 ₫) ---
-                    (ConnectionType.DialUp, 50000m, 325000m, "NEXUS Dial-Up Pulse 10H", "Hourly Basis", "1 Month", "10 Hours Dial-Up Internet access — 1 Month validity (Requires active NEXUS Landline)."),
-                    (ConnectionType.DialUp, 130000m, 325000m, "NEXUS Dial-Up Pulse 30H", "Hourly Basis", "3 Months", "30 Hours Dial-Up Internet access — 3 Months validity."),
-                    (ConnectionType.DialUp, 260000m, 325000m, "NEXUS Dial-Up Pulse 60H", "Hourly Basis", "6 Months", "60 Hours Dial-Up Internet access — 6 Months validity."),
-                    (ConnectionType.DialUp, 75000m, 325000m, "NEXUS Dial-Up 28K Unlimited — Monthly", "Unlimited 28Kbps", "1 Month", "Unlimited 28Kbps Dial-Up Internet connection — Monthly tariff."),
-                    (ConnectionType.DialUp, 150000m, 325000m, "NEXUS Dial-Up 28K Unlimited — Quarterly", "Unlimited 28Kbps", "3 Months (Quarterly)", "Unlimited 28Kbps Dial-Up Internet connection — Quarterly tariff."),
-                    (ConnectionType.DialUp, 100000m, 325000m, "NEXUS Dial-Up 56K Unlimited — Monthly", "Unlimited 56Kbps", "1 Month", "Unlimited 56Kbps high-speed Dial-Up connection — Monthly tariff."),
-                    (ConnectionType.DialUp, 180000m, 325000m, "NEXUS Dial-Up 56K Unlimited — Quarterly", "Unlimited 56Kbps", "3 Months (Quarterly)", "Unlimited 56Kbps high-speed Dial-Up connection — Quarterly tariff."),
-
-                    // --- BROADBAND CONNECTION (6 plans • Security Deposit: 500,000 ₫) ---
-                    (ConnectionType.Broadband, 175000m, 500000m, "NEXUS Fiber Flex 30H", "Hourly Basis", "1 Month", "30 Hours Broadband Fiber high-speed access — 1 Month validity."),
-                    (ConnectionType.Broadband, 315000m, 500000m, "NEXUS Fiber Flex 60H", "Hourly Basis", "6 Months", "60 Hours Broadband Fiber high-speed access — 6 Months validity."),
-                    (ConnectionType.Broadband, 225000m, 500000m, "NEXUS Core 64 Unlimited — Monthly", "Unlimited 64Kbps", "1 Month", "Unlimited 64Kbps Broadband Fiber connection 24/7 — Monthly tariff."),
-                    (ConnectionType.Broadband, 400000m, 500000m, "NEXUS Core 64 Unlimited — Quarterly", "Unlimited 64Kbps", "3 Months (Quarterly)", "Unlimited 64Kbps Broadband Fiber connection 24/7 — Quarterly tariff."),
-                    (ConnectionType.Broadband, 350000m, 500000m, "NEXUS Hyper 128 Pro — Monthly", "Unlimited 128Kbps", "1 Month", "Unlimited 128Kbps Enterprise & Home Broadband Fiber — Monthly tariff."),
-                    (ConnectionType.Broadband, 445000m, 500000m, "NEXUS Hyper 128 Pro — Quarterly", "Unlimited 128Kbps", "3 Months (Quarterly)", "Unlimited 128Kbps Enterprise & Home Broadband Fiber — Quarterly tariff."),
-
-                    // --- LANDLINE CONNECTION (5 plans • Security Deposit: 250,000 ₫) ---
-                    (ConnectionType.Landline, 75000m, 250000m, "NEXUS Voice Local — Annual", "Local Plan", "1 Year", "Annual Landline subscription (Unlimited Rental) + Local call rate: 550 ₫/min."),
-                    (ConnectionType.Landline, 35000m, 250000m, "NEXUS Voice Local — Monthly", "Local Plan", "1 Month", "Monthly Landline subscription + Local call rate: 750 ₫/min."),
-                    (ConnectionType.Landline, 125000m, 250000m, "NEXUS Voice STD National — Monthly", "STD Plan", "1 Month", "Local: 700 ₫/min • Long-distance (STD): 2.250 ₫/min • Mobile Messaging: 1.000 ₫/min."),
-                    (ConnectionType.Landline, 420000m, 250000m, "NEXUS Voice STD National — Half-Yearly", "STD Plan", "6 Months", "Local: 600 ₫/min • Long-distance (STD): 2.000 ₫/min • Mobile Messaging: 1.150 ₫/min."),
-                    (ConnectionType.Landline, 750000m, 250000m, "NEXUS Voice STD National — Annual", "STD Plan", "1 Year", "Local: 600 ₫/min • Long-distance (STD): 1.750 ₫/min • Mobile Messaging: 1.250 ₫/min.")
-                };
-
-                foreach (var spec in officialSpecPlans)
-                {
-                    var existing = allDbPlans.FirstOrDefault(p => p.ConnectionType == spec.Type && p.BaseCharge == spec.BaseCharge);
-                    if (existing != null)
+                    var existingByName = allDbPlans.FirstOrDefault(p => p.PlanName.Equals(spec.Name, StringComparison.OrdinalIgnoreCase));
+                    if (existingByName != null)
                     {
-                        existing.PlanName = spec.Name;
-                        existing.SubCategory = spec.Sub;
-                        existing.Validity = spec.Val;
-                        existing.SecurityDeposit = spec.Deposit;
-                        existing.CallChargeDetails = spec.Details;
-                        existing.IsActive = true;
+                        continue;
                     }
-                    else
+
+                    if (hasLegacyVietnamesePlans)
                     {
-                        db.ServicePlans.Add(new ServicePlan
+                        var legacyMatch = allDbPlans.FirstOrDefault(p =>
+                            p.ConnectionType == spec.Type &&
+                            p.BaseCharge == spec.BaseCharge &&
+                            (p.PlanName.Contains("Cáp Quang") || p.PlanName.Contains("Internet") || p.PlanName.Contains("Điện Thoại")));
+                        if (legacyMatch != null)
+                        {
+                            legacyMatch.PlanName = spec.Name;
+                            legacyMatch.SubCategory = spec.Sub;
+                            legacyMatch.Validity = spec.Val;
+                            legacyMatch.SecurityDeposit = spec.Deposit;
+                            legacyMatch.CallChargeDetails = spec.Details;
+                            continue;
+                        }
+                    }
+
+                    // Add missing official plan only when count < 18 and no plan of same ConnectionType + Name exists
+                    if (allDbPlans.Count < 18 && !allDbPlans.Any(p => p.ConnectionType == spec.Type && p.BaseCharge == spec.BaseCharge))
+                    {
+                        var newPlan = new ServicePlan
                         {
                             PlanName = spec.Name,
                             ConnectionType = spec.Type,
@@ -193,19 +199,21 @@ public static class DbInitializer
                             SecurityDeposit = spec.Deposit,
                             CallChargeDetails = spec.Details,
                             IsActive = true
-                        });
+                        };
+                        db.ServicePlans.Add(newPlan);
+                        allDbPlans.Add(newPlan);
                     }
                 }
 
                 foreach (var eq in db.Equipments.ToList())
                 {
-                    if (eq.EquipmentName.Contains("Bộ Phát") || eq.EquipmentName.Contains("Wi-Fi"))
+                    if (eq.EquipmentName.Contains("Bộ Phát") || eq.EquipmentName.Contains("Wi-Fi Cáp Quang"))
                         eq.EquipmentName = "NEXUS Dual-Band Fiber Wi-Fi Gateway";
-                    else if (eq.EquipmentName.Contains("Router"))
+                    else if (eq.EquipmentName.Contains("Router Chuyên Dụng"))
                         eq.EquipmentName = "NEXUS Enterprise Core Gigabit Router";
-                    else if (eq.EquipmentName.Contains("Dial-Up") || eq.EquipmentName.Contains("PSTN"))
+                    else if (eq.EquipmentName.Contains("Bộ Modem Kết Nối"))
                         eq.EquipmentName = "NEXUS PSTN Dial-Up Modem";
-                    else if (eq.EquipmentName.Contains("Điện Thoại") || eq.EquipmentName.Contains("Voice"))
+                    else if (eq.EquipmentName.Contains("Máy Điện Thoại Bàn"))
                         eq.EquipmentName = "NEXUS Voice Fixed Telephone Handset";
                 }
 
@@ -355,7 +363,7 @@ public static class DbInitializer
         {
             new()
             {
-                EquipmentName = "Bộ Phát Wi-Fi Cáp Quang NEXUS 2 Băng Tần",
+                EquipmentName = "NEXUS Dual-Band Fiber Wi-Fi Gateway",
                 Category = "Modem",
                 StockQuantity = 48,
                 UnitPrice = 450000m,
@@ -363,7 +371,7 @@ public static class DbInitializer
             },
             new()
             {
-                EquipmentName = "Router Chuyên Dụng Cửa Hàng & Doanh Nghiệp",
+                EquipmentName = "NEXUS Enterprise Core Gigabit Router",
                 Category = "Router",
                 StockQuantity = 32,
                 UnitPrice = 850000m,
@@ -371,7 +379,7 @@ public static class DbInitializer
             },
             new()
             {
-                EquipmentName = "Bộ Modem Kết Nối Qua Đường Dây Điện Thoại (Dial-Up)",
+                EquipmentName = "NEXUS PSTN Dial-Up Modem",
                 Category = "Modem",
                 StockQuantity = 25,
                 UnitPrice = 250000m,
@@ -379,8 +387,8 @@ public static class DbInitializer
             },
             new()
             {
-                EquipmentName = "Máy Điện Thoại Bàn Cố Định NEXUS Voice",
-                Category = "Modem",
+                EquipmentName = "NEXUS Voice Fixed Telephone Handset",
+                Category = "Handset",
                 StockQuantity = 40,
                 UnitPrice = 220000m,
                 VendorId = vendors[0].Id
@@ -388,167 +396,24 @@ public static class DbInitializer
         };
         db.Equipments.AddRange(equipments);
 
-        // 4. Danh mục Gói cước tính bằng VNĐ (giữ chuẩn tỷ lệ số học trong đề bài x 1.000 VNĐ)
-        var plans = new List<ServicePlan>
+        // 4. Official 18 NEXUS ServicePlans seeded identically on first run
+        var plans = GetOfficialSpecPlans().Select(spec => new ServicePlan
         {
-            // --- BROADBAND CONNECTION (Tiền cọc: 500.000 ₫) ---
-            new()
-            {
-                PlanName = "Cáp Quang Theo Giờ 30H (Cơ Bản)",
-                ConnectionType = ConnectionType.Broadband,
-                SubCategory = "Tính Theo Giờ",
-                Validity = "1 Tháng",
-                BaseCharge = 175000m,
-                SecurityDeposit = 500000m,
-                CallChargeDetails = "30 giờ sử dụng Internet cáp quang tốc độ cao — Hạn dùng 1 tháng."
-            },
-            new()
-            {
-                PlanName = "Cáp Quang Theo Giờ 60H (Tiết Kiệm)",
-                ConnectionType = ConnectionType.Broadband,
-                SubCategory = "Tính Theo Giờ",
-                Validity = "6 Tháng",
-                BaseCharge = 315000m,
-                SecurityDeposit = 500000m,
-                CallChargeDetails = "60 giờ sử dụng Internet cáp quang tốc độ cao — Hạn dùng 6 tháng."
-            },
-            new()
-            {
-                PlanName = "Cáp Quang Gia Đình 64Kbps — Gói Tháng",
-                ConnectionType = ConnectionType.Broadband,
-                SubCategory = "Trọn Gói Không Giới Hạn",
-                Validity = "1 Tháng",
-                BaseCharge = 225000m,
-                SecurityDeposit = 500000m,
-                CallChargeDetails = "Dùng thoải mái cả tháng không giới hạn dung lượng — Xem Tivi, học tập, đọc báo."
-            },
-            new()
-            {
-                PlanName = "Cáp Quang Gia Đình 64Kbps — Gói Quý (3 Tháng)",
-                ConnectionType = ConnectionType.Broadband,
-                SubCategory = "Trọn Gói Không Giới Hạn",
-                Validity = "3 Tháng (Quý)",
-                BaseCharge = 400000m,
-                SecurityDeposit = 500000m,
-                CallChargeDetails = "Trọn gói 3 tháng không giới hạn dung lượng, tiết kiệm hơn đóng từng tháng."
-            },
-            new()
-            {
-                PlanName = "Cáp Quang Tốc Độ Cao 128Kbps — Gói Tháng",
-                ConnectionType = ConnectionType.Broadband,
-                SubCategory = "Tốc Độ Cao 128Kbps",
-                Validity = "1 Tháng",
-                BaseCharge = 350000m,
-                SecurityDeposit = 500000m,
-                CallChargeDetails = "Đường truyền mạnh mẽ cho gia đình nhiều thiết bị, cửa hàng buôn bán & công ty."
-            },
-            new()
-            {
-                PlanName = "Cáp Quang Tốc Độ Cao 128Kbps — Gói Quý (3 Tháng)",
-                ConnectionType = ConnectionType.Broadband,
-                SubCategory = "Tốc Độ Cao 128Kbps",
-                Validity = "3 Tháng (Quý)",
-                BaseCharge = 445000m,
-                SecurityDeposit = 500000m,
-                CallChargeDetails = "Đường truyền tốc độ cao 128Kbps không giới hạn — Đóng theo Quý siêu tiết kiệm."
-            },
-
-            // --- DIAL-UP CONNECTION (Tiền cọc: 325.000 ₫) ---
-            new()
-            {
-                PlanName = "Internet Qua Đường Điện Thoại 10 Giờ",
-                ConnectionType = ConnectionType.DialUp,
-                SubCategory = "Tính Theo Giờ",
-                Validity = "1 Tháng",
-                BaseCharge = 50000m,
-                SecurityDeposit = 325000m,
-                CallChargeDetails = "10 giờ lên mạng trong 1 tháng. Cực kỳ tiết kiệm cho hộ gia đình ở nông thôn."
-            },
-            new()
-            {
-                PlanName = "Internet Qua Đường Điện Thoại 30 Giờ",
-                ConnectionType = ConnectionType.DialUp,
-                SubCategory = "Tính Theo Giờ",
-                Validity = "3 Tháng (Quý)",
-                BaseCharge = 130000m,
-                SecurityDeposit = 325000m,
-                CallChargeDetails = "30 giờ lên mạng trong 3 tháng trên đường dây điện thoại bàn có sẵn."
-            },
-            new()
-            {
-                PlanName = "Internet Qua Đường Điện Thoại 60 Giờ",
-                ConnectionType = ConnectionType.DialUp,
-                SubCategory = "Tính Theo Giờ",
-                Validity = "6 Tháng",
-                BaseCharge = 260000m,
-                SecurityDeposit = 325000m,
-                CallChargeDetails = "60 giờ lên mạng trong 6 tháng, chi phí duy trì thấp."
-            },
-            new()
-            {
-                PlanName = "Internet Điện Thoại Trọn Gói 28Kbps — Tháng",
-                ConnectionType = ConnectionType.DialUp,
-                SubCategory = "Trọn Gói 28Kbps",
-                Validity = "1 Tháng",
-                BaseCharge = 75000m,
-                SecurityDeposit = 325000m,
-                CallChargeDetails = "Dùng không giới hạn thời gian cả tháng chỉ 75.000 ₫ (Gói Quý: 150.000 ₫)."
-            },
-            new()
-            {
-                PlanName = "Internet Điện Thoại Trọn Gói 56Kbps — Tháng",
-                ConnectionType = ConnectionType.DialUp,
-                SubCategory = "Trọn Gói 56Kbps",
-                Validity = "1 Tháng",
-                BaseCharge = 100000m,
-                SecurityDeposit = 325000m,
-                CallChargeDetails = "Tốc độ 56Kbps không giới hạn thời gian cả tháng (Gói Quý: 180.000 ₫)."
-            },
-
-            // --- LANDLINE CONNECTION (Tiền cọc: 250.000 ₫) ---
-            new()
-            {
-                PlanName = "Điện Thoại Bàn Nội Hạt — Gói Cả Năm",
-                ConnectionType = ConnectionType.Landline,
-                SubCategory = "Gọi Nội Hạt (Local)",
-                Validity = "1 Năm",
-                BaseCharge = 75000m,
-                SecurityDeposit = 250000m,
-                CallChargeDetails = "Thuê bao trọn gói 1 năm chỉ 75.000 ₫ + Cước gọi nội hạt: 550 ₫/phút."
-            },
-            new()
-            {
-                PlanName = "Điện Thoại Bàn Nội Hạt — Gói Tháng",
-                ConnectionType = ConnectionType.Landline,
-                SubCategory = "Gọi Nội Hạt (Local)",
-                Validity = "1 Tháng",
-                BaseCharge = 35000m,
-                SecurityDeposit = 250000m,
-                CallChargeDetails = "Thuê bao hàng tháng 35.000 ₫ + Cước gọi nội hạt: 750 ₫/phút."
-            },
-            new()
-            {
-                PlanName = "Điện Thoại Bàn Liên Tỉnh (STD) — Gói Tháng",
-                ConnectionType = ConnectionType.Landline,
-                SubCategory = "Gọi Liên Tỉnh (STD)",
-                Validity = "1 Tháng",
-                BaseCharge = 125000m,
-                SecurityDeposit = 250000m,
-                CallChargeDetails = "Nội hạt: 700 ₫/phút • Liên tỉnh: 2.250 ₫/phút • Nhắn tin di động: 1.000 ₫/phút."
-            },
-            new()
-            {
-                PlanName = "Điện Thoại Bàn Liên Tỉnh (STD) — Gói 6 Tháng",
-                ConnectionType = ConnectionType.Landline,
-                SubCategory = "Gọi Liên Tỉnh (STD)",
-                Validity = "6 Tháng",
-                BaseCharge = 420000m,
-                SecurityDeposit = 250000m,
-                CallChargeDetails = "Nội hạt: 600 ₫/phút • Liên tỉnh: 2.000 ₫/phút • Nhắn tin di động: 1.150 ₫/phút."
-            }
-        };
+            PlanName = spec.Name,
+            ConnectionType = spec.Type,
+            SubCategory = spec.Sub,
+            Validity = spec.Val,
+            BaseCharge = spec.BaseCharge,
+            SecurityDeposit = spec.Deposit,
+            CallChargeDetails = spec.Details,
+            IsActive = true
+        }).ToList();
         db.ServicePlans.AddRange(plans);
         db.SaveChanges();
+
+        var broadbandSample = plans.First(p => p.ConnectionType == ConnectionType.Broadband && p.BaseCharge == 350000m);
+        var dialUpSample = plans.First(p => p.ConnectionType == ConnectionType.DialUp && p.BaseCharge == 100000m);
+        var landlineSample = plans.First(p => p.ConnectionType == ConnectionType.Landline && p.BaseCharge == 35000m);
 
         // 5. Dữ liệu Đơn hàng & Hợp đồng mẫu
         var order1 = new ServiceOrder
@@ -561,7 +426,7 @@ public static class DbInitializer
             AddressProofNumber = "GPKD-0316889900",
             NumberOfConnections = 14,
             HasExistingLandline = true,
-            ServicePlanId = plans[4].Id,
+            ServicePlanId = broadbandSample.Id,
             RetailShopId = shops[0].Id,
             Status = OrderStatus.Connected,
             TechnicalNote = "Khoảng cách cáp 95m tới hộp cáp trung tâm. Đã kéo dây và lắp Wi-Fi cho 14 hộ.",
@@ -578,7 +443,7 @@ public static class DbInitializer
             AddressProofNumber = "CCCD-001095001234",
             NumberOfConnections = 1,
             HasExistingLandline = true,
-            ServicePlanId = plans[10].Id,
+            ServicePlanId = dialUpSample.Id,
             RetailShopId = shops[1].Id,
             Status = OrderStatus.Feasible,
             TechnicalNote = "Nhà chú Khôi đã có sẵn đường dây điện thoại bàn, tín hiệu tốt, sẵn sàng lắp Modem.",
@@ -595,7 +460,7 @@ public static class DbInitializer
             AddressProofNumber = "CCCD-048198005678",
             NumberOfConnections = 1,
             HasExistingLandline = false,
-            ServicePlanId = plans[13].Id,
+            ServicePlanId = landlineSample.Id,
             RetailShopId = shops[2].Id,
             Status = OrderStatus.PendingFeasibility,
             TechnicalNote = "Đang chờ kỹ thuật viên địa phương tới nhà kiểm tra khoảng cách kéo dây.",
@@ -619,7 +484,7 @@ public static class DbInitializer
         db.SaveChanges();
 
         account1.ServiceOrder = order1;
-        order1.ServicePlan = plans[4];
+        order1.ServicePlan = broadbandSample;
 
         var sampleBill = NexusBusinessRules.CalculateBill(
             account1,
@@ -654,8 +519,35 @@ public static class DbInitializer
         db.SaveChanges();
     }
 
+    private static (ConnectionType Type, decimal BaseCharge, decimal Deposit, string Name, string Sub, string Val, string Details)[] GetOfficialSpecPlans() => new[]
+    {
+        // --- DIAL-UP CONNECTION (7 plans • Security Deposit: 325,000 ₫) ---
+        (ConnectionType.DialUp, 50000m, 325000m, "NEXUS Dial-Up Pulse 10H", "Hourly Basis", "1 Month", "10 Hours Dial-Up Internet access — 1 Month validity (Requires active NEXUS Landline)."),
+        (ConnectionType.DialUp, 130000m, 325000m, "NEXUS Dial-Up Pulse 30H", "Hourly Basis", "3 Months", "30 Hours Dial-Up Internet access — 3 Months validity."),
+        (ConnectionType.DialUp, 260000m, 325000m, "NEXUS Dial-Up Pulse 60H", "Hourly Basis", "6 Months", "60 Hours Dial-Up Internet access — 6 Months validity."),
+        (ConnectionType.DialUp, 75000m, 325000m, "NEXUS Dial-Up 28K Unlimited — Monthly", "Unlimited 28Kbps", "1 Month", "Unlimited 28Kbps Dial-Up Internet connection — Monthly tariff."),
+        (ConnectionType.DialUp, 150000m, 325000m, "NEXUS Dial-Up 28K Unlimited — Quarterly", "Unlimited 28Kbps", "3 Months (Quarterly)", "Unlimited 28Kbps Dial-Up Internet connection — Quarterly tariff."),
+        (ConnectionType.DialUp, 100000m, 325000m, "NEXUS Dial-Up 56K Unlimited — Monthly", "Unlimited 56Kbps", "1 Month", "Unlimited 56Kbps high-speed Dial-Up connection — Monthly tariff."),
+        (ConnectionType.DialUp, 180000m, 325000m, "NEXUS Dial-Up 56K Unlimited — Quarterly", "Unlimited 56Kbps", "3 Months (Quarterly)", "Unlimited 56Kbps high-speed Dial-Up connection — Quarterly tariff."),
+
+        // --- BROADBAND CONNECTION (6 plans • Security Deposit: 500,000 ₫) ---
+        (ConnectionType.Broadband, 175000m, 500000m, "NEXUS Fiber Flex 30H", "Hourly Basis", "1 Month", "30 Hours Broadband Fiber high-speed access — 1 Month validity."),
+        (ConnectionType.Broadband, 315000m, 500000m, "NEXUS Fiber Flex 60H", "Hourly Basis", "6 Months", "60 Hours Broadband Fiber high-speed access — 6 Months validity."),
+        (ConnectionType.Broadband, 225000m, 500000m, "NEXUS Core 64 Unlimited — Monthly", "Unlimited 64Kbps", "1 Month", "Unlimited 64Kbps Broadband Fiber connection 24/7 — Monthly tariff."),
+        (ConnectionType.Broadband, 400000m, 500000m, "NEXUS Core 64 Unlimited — Quarterly", "Unlimited 64Kbps", "3 Months (Quarterly)", "Unlimited 64Kbps Broadband Fiber connection 24/7 — Quarterly tariff."),
+        (ConnectionType.Broadband, 350000m, 500000m, "NEXUS Hyper 128 Pro — Monthly", "Unlimited 128Kbps", "1 Month", "Unlimited 128Kbps Enterprise & Home Broadband Fiber — Monthly tariff."),
+        (ConnectionType.Broadband, 445000m, 500000m, "NEXUS Hyper 128 Pro — Quarterly", "Unlimited 128Kbps", "3 Months (Quarterly)", "Unlimited 128Kbps Enterprise & Home Broadband Fiber — Quarterly tariff."),
+
+        // --- LANDLINE CONNECTION (5 plans • Security Deposit: 250,000 ₫) ---
+        (ConnectionType.Landline, 75000m, 250000m, "NEXUS Voice Local — Annual", "Local Plan", "1 Year", "Annual Landline subscription (Unlimited Rental) + Local call rate: 550 ₫/min."),
+        (ConnectionType.Landline, 35000m, 250000m, "NEXUS Voice Local — Monthly", "Local Plan", "1 Month", "Monthly Landline subscription + Local call rate: 750 ₫/min."),
+        (ConnectionType.Landline, 125000m, 250000m, "NEXUS Voice STD National — Monthly", "STD Plan", "1 Month", "Local: 700 ₫/min • Long-distance (STD): 2.250 ₫/min • Mobile Messaging: 1.000 ₫/min."),
+        (ConnectionType.Landline, 420000m, 250000m, "NEXUS Voice STD National — Half-Yearly", "STD Plan", "6 Months", "Local: 600 ₫/min • Long-distance (STD): 2.000 ₫/min • Mobile Messaging: 1.150 ₫/min."),
+        (ConnectionType.Landline, 750000m, 250000m, "NEXUS Voice STD National — Annual", "STD Plan", "1 Year", "Local: 600 ₫/min • Long-distance (STD): 1.750 ₫/min • Mobile Messaging: 1.250 ₫/min.")
+    };
+
     /// <summary>
-    /// Tự động đồng bộ danh sách Điểm giao dịch (RetailShops) theo đúng 34 Tỉnh / Thành phố Việt Nam mới sau sáp nhập (mô hình 2 cấp Tỉnh/Thành -> Xã/Phường)
+    /// Ensures all 34 merged Vietnamese provinces exist with UNIQUE 3-digit CityCodes, without deleting or overwriting Admin-managed shops.
     /// </summary>
     private static void EnsureAllVietnamProvinceShops(NexusDbContext db)
     {
@@ -669,17 +561,17 @@ public static class DbInitializer
             ("TP. Cần Thơ", "029", "209 Đường 30/4, Phường Ninh Kiều, TP. Cần Thơ (Cần Thơ - Sóc Trăng - Hậu Giang)"),
             ("Tỉnh Tuyên Quang", "027", "Phường Minh Xuân, Tỉnh Tuyên Quang (Tuyên Quang - Hà Giang)"),
             ("Tỉnh Lào Cai", "020", "Phường Yên Bái / Lào Cai, Tỉnh Lào Cai (Lào Cai - Yên Bái)"),
-            ("Tỉnh Thái Nguyên", "028", "Phường Trưng Vương, Tỉnh Thái Nguyên (Thái Nguyên - Bắc Kạn)"),
+            ("Tỉnh Thái Nguyên", "208", "Phường Trưng Vương, Tỉnh Thái Nguyên (Thái Nguyên - Bắc Kạn)"),
             ("Tỉnh Phú Thọ", "021", "Phường Gia Cẩm, Tỉnh Phú Thọ (Phú Thọ - Vĩnh Phúc - Hòa Bình)"),
-            ("Tỉnh Bắc Ninh", "022", "Phường Bắc Giang / Suối Hoa, Tỉnh Bắc Ninh (Bắc Ninh - Bắc Giang)"),
+            ("Tỉnh Bắc Ninh", "222", "Phường Bắc Giang / Suối Hoa, Tỉnh Bắc Ninh (Bắc Ninh - Bắc Giang)"),
             ("Tỉnh Hưng Yên", "032", "Phường Hiến Nam, Tỉnh Hưng Yên (Hưng Yên - Thái Bình)"),
             ("Tỉnh Ninh Bình", "030", "Phường Hoa Lư, Tỉnh Ninh Bình (Ninh Bình - Hà Nam - Nam Định)"),
             ("Tỉnh Quảng Ninh", "033", "Phường Hạ Long, Tỉnh Quảng Ninh"),
             ("Tỉnh Lạng Sơn", "025", "Phường Đông Kinh, Tỉnh Lạng Sơn"),
             ("Tỉnh Cao Bằng", "026", "Phường Hợp Giang, Tỉnh Cao Bằng"),
-            ("Tỉnh Điện Biên", "023", "Phường Điện Biên Phủ, Tỉnh Điện Biên"),
-            ("Tỉnh Lai Châu", "023", "Phường Tân Phong, Tỉnh Lai Châu"),
-            ("Tỉnh Sơn La", "022", "Phường Tô Hiệu, Tỉnh Sơn La"),
+            ("Tỉnh Điện Biên", "215", "Phường Điện Biên Phủ, Tỉnh Điện Biên"),
+            ("Tỉnh Lai Châu", "213", "Phường Tân Phong, Tỉnh Lai Châu"),
+            ("Tỉnh Sơn La", "212", "Phường Tô Hiệu, Tỉnh Sơn La"),
             ("Tỉnh Thanh Hóa", "037", "Phường Hạc Thành, Tỉnh Thanh Hóa"),
             ("Tỉnh Nghệ An", "038", "Phường Trường Thi, Tỉnh Nghệ An"),
             ("Tỉnh Hà Tĩnh", "039", "Phường Thành Sen, Tỉnh Hà Tĩnh"),
@@ -697,43 +589,33 @@ public static class DbInitializer
             ("Tỉnh An Giang", "077", "Phường Rạch Giá / Long Xuyên, Tỉnh An Giang (An Giang - Kiên Giang)")
         };
 
-        var validNames = merged34Provinces.Select(p => p.CityName).ToHashSet();
-
-        // Cập nhật 4 điểm giao dịch gốc sang chuẩn tên 34 Tỉnh/Thành mới sáp nhập
         var allExisting = db.RetailShops.ToList();
+        bool changed = false;
+
+        // Normalize legacy unprefixed main city names once
         foreach (var s in allExisting)
         {
-            if (s.CityName == "Hà Nội") s.CityName = "TP. Hà Nội";
-            if (s.CityName == "Đà Nẵng") s.CityName = "TP. Đà Nẵng";
-            if (s.CityName == "Cần Thơ") s.CityName = "TP. Cần Thơ";
-        }
-        db.SaveChanges();
-
-        // Xóa các tỉnh cũ đã sáp nhập mà chưa phát sinh đơn hàng/nhân viên để danh sách đúng chuẩn 34 Tỉnh/Thành mới
-        var usedShopIds = db.ServiceOrders.Select(o => o.RetailShopId)
-            .Union(db.Employees.Where(e => e.RetailShopId != null).Select(e => e.RetailShopId!.Value))
-            .ToHashSet();
-
-        var obsoleteShops = db.RetailShops
-            .Where(s => !validNames.Contains(s.CityName) && !usedShopIds.Contains(s.Id))
-            .ToList();
-        if (obsoleteShops.Any())
-        {
-            db.RetailShops.RemoveRange(obsoleteShops);
-            db.SaveChanges();
+            if (s.CityName == "Hà Nội") { s.CityName = "TP. Hà Nội"; changed = true; }
+            else if (s.CityName == "Đà Nẵng") { s.CityName = "TP. Đà Nẵng"; changed = true; }
+            else if (s.CityName == "Cần Thơ") { s.CityName = "TP. Cần Thơ"; changed = true; }
         }
 
-        // Cập nhật tên ShopName chuẩn và thêm đủ 34 Tỉnh/Thành mới sau sáp nhập
-        var currentShops = db.RetailShops.ToList();
+        // Only insert missing official 34 provinces or fix previously colliding CityCodes without overwriting Admin shop edits
         foreach (var p in merged34Provinces)
         {
-            var found = currentShops.FirstOrDefault(s => s.CityName.Equals(p.CityName, StringComparison.OrdinalIgnoreCase));
+            var found = allExisting.FirstOrDefault(s => s.CityName.Equals(p.CityName, StringComparison.OrdinalIgnoreCase));
             if (found != null)
             {
-                found.ShopName = $"NEXUS Retail Outlet — {p.CityName}";
-                found.Address = p.Address;
-                found.CityCode = p.CityCode;
-                found.ContactPhone = $"1800 9988 ({p.CityCode})";
+                if ((p.CityName == "Tỉnh Thái Nguyên" && found.CityCode == "028") ||
+                    (p.CityName == "Tỉnh Bắc Ninh" && found.CityCode == "022") ||
+                    (p.CityName == "Tỉnh Sơn La" && found.CityCode == "022") ||
+                    (p.CityName == "Tỉnh Điện Biên" && found.CityCode == "023") ||
+                    (p.CityName == "Tỉnh Lai Châu" && found.CityCode == "023"))
+                {
+                    found.CityCode = p.CityCode;
+                    found.ContactPhone = $"1800 9988 ({p.CityCode})";
+                    changed = true;
+                }
             }
             else
             {
@@ -745,8 +627,13 @@ public static class DbInitializer
                     Address = p.Address,
                     ContactPhone = $"1800 9988 ({p.CityCode})"
                 });
+                changed = true;
             }
         }
-        db.SaveChanges();
+
+        if (changed)
+        {
+            db.SaveChanges();
+        }
     }
 }

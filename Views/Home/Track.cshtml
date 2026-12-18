@@ -9,14 +9,23 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <span class="text-primary small fw-bold text-uppercase">5-CRITERIA ADVANCED SEARCH</span>
-            <h4 class="fw-bold text-dark mb-0">Track Order Status, 16-Digit Account & Monthly Bills</h4>
+            <h4 class="fw-bold text-dark mb-0">Track Order Status, 16-Digit Account &amp; Monthly Bills</h4>
+            @if (User.Identity?.IsAuthenticated != true)
+            {
+                <div class="small text-muted mt-1">
+                    <i class="bi bi-shield-lock text-primary me-1"></i>Guest lookup requires an exact <strong>11-char Order ID</strong> or <strong>16-char Account ID</strong>. Sign in for your personal history.
+                </div>
+            }
         </div>
-        <div class="small text-muted">
-            Sample IDs:
-            <a asp-action="Track" asp-route-searchCode="B0000000001" class="nx-code text-decoration-none ms-1">B0000000001</a>
-            <a asp-action="Track" asp-route-searchCode="D0000000002" class="nx-code text-decoration-none ms-1">D0000000002</a>
-            <a asp-action="Track" asp-route-searchCode="B028000000000001" class="nx-code-violet text-decoration-none ms-1">B028000000000001</a>
-        </div>
+        @if (User.IsInRole("Admin") || User.IsInRole("RetailEmployee") || User.IsInRole("Technical") || User.IsInRole("Accounts"))
+        {
+            <div class="small text-muted">
+                Quick Staff IDs:
+                <a asp-action="Track" asp-route-searchCode="B0000000001" class="nx-code text-decoration-none ms-1">B0000000001</a>
+                <a asp-action="Track" asp-route-searchCode="D0000000002" class="nx-code text-decoration-none ms-1">D0000000002</a>
+                <a asp-action="Track" asp-route-searchCode="B028000000000001" class="nx-code-violet text-decoration-none ms-1">B028000000000001</a>
+            </div>
+        }
     </div>
 
     <form asp-action="Track" method="get" class="row g-3 align-items-end">
@@ -147,7 +156,6 @@ else
                                     </div>
                                 </div>
                             </div>
-                            }
                         }
                         else
                         {
@@ -195,7 +203,6 @@ else
                                     }
                                 </div>
                             </div>
-                            }
                         }
                     </div>
 
@@ -203,12 +210,15 @@ else
                     <div class="col-lg-7 d-flex flex-column justify-content-between">
                         <div>
                             @{
+                                string currentUserIdStr = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+                                int.TryParse(currentUserIdStr, out int currentUserId);
                                 string currentUserPhone = User.FindFirst(System.Security.Claims.ClaimTypes.MobilePhone)?.Value?.Trim() ?? string.Empty;
                                 string currentUsername = User.FindFirst("Username")?.Value?.Trim() ?? string.Empty;
                                 bool canEditThisOrder = User.Identity?.IsAuthenticated == true
                                     && order.Status != NexusFpt.Models.OrderStatus.Connected
                                     && order.Status != NexusFpt.Models.OrderStatus.NotFeasible
                                     && (User.IsInRole("Admin") || User.IsInRole("RetailEmployee")
+                                        || (currentUserId > 0 && order.CustomerUserId == currentUserId)
                                         || (!string.IsNullOrEmpty(currentUserPhone) && (order.Phone == currentUserPhone || order.Phone == currentUsername)));
                             }
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
@@ -243,9 +253,9 @@ else
                                             <input type="text" name="installationAddress" value="@order.InstallationAddress" class="form-control form-control-sm" required />
                                         </div>
                                         <div class="col-md-9">
-                                            <label class="form-label small fw-bold">Switch to Service Plan</label>
+                                            <label class="form-label small fw-bold">Switch to Service Plan (Same Connection Type)</label>
                                             <select name="servicePlanId" class="form-select form-select-sm">
-                                                @foreach (var p in Model.AvailablePlans)
+                                                @foreach (var p in Model.AvailablePlans.Where(p => p.IsActive && (order.ServicePlan == null || p.ConnectionType == order.ServicePlan.ConnectionType)))
                                                 {
                                                     <option value="@p.Id" selected="@(p.Id == order.ServicePlanId)">
                                                         [@p.ConnectionType] @p.PlanName — @NexusBusinessRules.FormatVnd(p.BaseCharge)
@@ -273,7 +283,6 @@ else
                                     <div class="fw-bold text-dark">[@order.RetailShop?.CityCode] @order.RetailShop?.ShopName</div>
                                 </div>
                             </div>
-                            }
 
                             @if (acc != null && acc.Bills.Any())
                             {

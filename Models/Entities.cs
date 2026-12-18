@@ -236,6 +236,8 @@ public class ServiceOrder
     /// </summary>
     public bool HasExistingLandline { get; set; }
 
+    public int? CustomerUserId { get; set; }
+
     public int ServicePlanId { get; set; }
     public ServicePlan? ServicePlan { get; set; }
 

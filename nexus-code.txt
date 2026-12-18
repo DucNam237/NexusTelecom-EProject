@@ -45,15 +45,22 @@ public class AdminController : Controller
     [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(string username, string password)
+    public async Task<IActionResult> Login(string? username, string? password)
     {
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        {
+            TempData["Error"] = "Please enter both Admin Username and Password.";
+            return View();
+        }
+
+        string cleanUsername = username.Trim().ToLowerInvariant();
         var admin = await _db.Employees
             .Include(e => e.RetailShop)
-            .FirstOrDefaultAsync(e => e.Username == username && e.Password == password && e.Role == UserRole.Admin);
+            .FirstOrDefaultAsync(e => e.Username.ToLower() == cleanUsername && e.Role == UserRole.Admin);
 
-        if (admin == null)
+        if (admin == null || !PasswordSecurity.VerifyPassword(admin.Password, password))
         {
-            TempData["Error"] = "Tài khoản không tồn tại hoặc không có quyền Quản trị viên (Admin)!";
+            TempData["Error"] = "Invalid Admin credentials or insufficient privileges!";
             return View();
         }
 
@@ -62,8 +69,9 @@ public class AdminController : Controller
             new(ClaimTypes.NameIdentifier, admin.Id.ToString()),
             new(ClaimTypes.Name, admin.FullName),
             new("Username", admin.Username),
+            new("EmployeeCode", admin.EmployeeCode),
             new(ClaimTypes.Role, admin.Role.ToString()),
-            new("ShopName", admin.RetailShop?.ShopName ?? "Trụ sở Trung tâm NEXUS")
+            new("ShopName", admin.RetailShop?.ShopName ?? "NEXUS Central Headquarters")
         };
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
@@ -71,7 +79,7 @@ public class AdminController : Controller
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity));
 
-        TempData["Success"] = $"Chào mừng Quản trị viên {admin.FullName} truy cập Hệ thống Quản trị NEXUS!";
+        TempData["Success"] = $"Welcome Administrator {admin.FullName} to NEXUS Admin Control Center!";
         return RedirectToAction(nameof(Index));
     }
 
@@ -123,45 +131,56 @@ public class AdminController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreatePlan(
-        string planName,
+        string? planName,
         ConnectionType connectionType,
-        string subCategory,
-        string validity,
+        string? subCategory,
+        string? validity,
         decimal baseCharge,
         string? callChargeDetails)
     {
+        if (string.IsNullOrWhiteSpace(planName))
+        {
+            TempData["Error"] = "Please enter a valid Service Plan Name.";
+            return RedirectToAction(nameof(Plans));
+        }
+
         var plan = new ServicePlan
         {
             PlanName = planName.Trim(),
             ConnectionType = connectionType,
-            SubCategory = string.IsNullOrWhiteSpace(subCategory) ? "Trọn Gói" : subCategory.Trim(),
-            Validity = string.IsNullOrWhiteSpace(validity) ? "1 Tháng" : validity.Trim(),
+            SubCategory = string.IsNullOrWhiteSpace(subCategory) ? "Unlimited" : subCategory.Trim(),
+            Validity = string.IsNullOrWhiteSpace(validity) ? "1 Month" : validity.Trim(),
             BaseCharge = Math.Max(1000m, baseCharge),
             SecurityDeposit = NexusBusinessRules.GetDefaultSecurityDeposit(connectionType),
-            CallChargeDetails = callChargeDetails?.Trim() ?? "Gói cước viễn thông NEXUS TELECOM",
+            CallChargeDetails = string.IsNullOrWhiteSpace(callChargeDetails) ? "NEXUS TELECOM Standard Plan" : callChargeDetails.Trim(),
             IsActive = true
         };
 
         _db.ServicePlans.Add(plan);
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm gói cước mới: {plan.PlanName} ({NexusBusinessRules.FormatVnd(plan.BaseCharge)})";
+        TempData["Success"] = $"Added new service plan: {plan.PlanName} ({NexusBusinessRules.FormatVnd(plan.BaseCharge)})";
         return RedirectToAction(nameof(Plans));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdatePlan(int id, string planName, decimal baseCharge, string validity, string callChargeDetails)
+    public async Task<IActionResult> UpdatePlan(int id, string? planName, decimal baseCharge, string? validity, string? callChargeDetails)
     {
         var plan = await _db.ServicePlans.FindAsync(id);
         if (plan != null)
         {
+            if (string.IsNullOrWhiteSpace(planName))
+            {
+                TempData["Error"] = "Plan Name cannot be empty.";
+                return RedirectToAction(nameof(Plans));
+            }
             plan.PlanName = planName.Trim();
             plan.BaseCharge = Math.Max(1000m, baseCharge);
-            plan.Validity = validity.Trim();
+            plan.Validity = string.IsNullOrWhiteSpace(validity) ? plan.Validity : validity.Trim();
             plan.CallChargeDetails = callChargeDetails?.Trim() ?? string.Empty;
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã cập nhật gói cước '{plan.PlanName}' thành công!";
+            TempData["Success"] = $"Updated service plan '{plan.PlanName}' successfully!";
         }
         return RedirectToAction(nameof(Plans));
     }
@@ -178,13 +197,13 @@ public class AdminController : Controller
             {
                 plan.IsActive = !plan.IsActive;
                 await _db.SaveChangesAsync();
-                TempData["Success"] = $"Gói cước '{plan.PlanName}' đang có hợp đồng sử dụng nên đã được chuyển sang trạng thái: {(plan.IsActive ? "Đang mở bán" : "Ngưng kinh doanh")}.";
+                TempData["Success"] = $"Plan '{plan.PlanName}' has existing orders, so its visibility was toggled to: {(plan.IsActive ? "Active" : "Hidden")}.";
             }
             else
             {
                 _db.ServicePlans.Remove(plan);
                 await _db.SaveChangesAsync();
-                TempData["Success"] = $"Đã xóa gói cước '{plan.PlanName}'.";
+                TempData["Success"] = $"Deleted service plan '{plan.PlanName}'.";
             }
         }
         return RedirectToAction(nameof(Plans));
@@ -201,8 +220,14 @@ public class AdminController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateShop(string shopName, string cityName, string cityCode, string address, string contactPhone)
+    public async Task<IActionResult> CreateShop(string? shopName, string? cityName, string? cityCode, string? address, string? contactPhone)
     {
+        if (string.IsNullOrWhiteSpace(shopName) || string.IsNullOrWhiteSpace(cityName))
+        {
+            TempData["Error"] = "Please enter both Retail Outlet Name and Province/City.";
+            return RedirectToAction(nameof(Shops));
+        }
+
         string normalizedCode = (cityCode ?? "028").Trim().PadLeft(3, '0');
         if (normalizedCode.Length > 3) normalizedCode = normalizedCode.Substring(0, 3);
 
@@ -212,11 +237,11 @@ public class AdminController : Controller
             CityName = cityName.Trim(),
             CityCode = normalizedCode,
             Address = address?.Trim() ?? string.Empty,
-            ContactPhone = contactPhone?.Trim() ?? "1800 9988"
+            ContactPhone = string.IsNullOrWhiteSpace(contactPhone) ? "1800 9988" : contactPhone.Trim()
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm Điểm giao dịch {shopName} (Mã vùng: {normalizedCode}).";
+        TempData["Success"] = $"Added new Retail Outlet '{shopName.Trim()}' (City Code: {normalizedCode}).";
         return RedirectToAction(nameof(Shops));
     }
 
@@ -232,8 +257,14 @@ public class AdminController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateVendor(string vendorName, string contactPerson, string phone, string address)
+    public async Task<IActionResult> CreateVendor(string? vendorName, string? contactPerson, string? phone, string? address)
     {
+        if (string.IsNullOrWhiteSpace(vendorName))
+        {
+            TempData["Error"] = "Please enter Vendor Company Name.";
+            return RedirectToAction(nameof(Inventory));
+        }
+
         _db.Vendors.Add(new Vendor
         {
             VendorName = vendorName.Trim(),
@@ -243,25 +274,31 @@ public class AdminController : Controller
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm Nhà cung cấp thiết bị: {vendorName}";
+        TempData["Success"] = $"Registered hardware vendor: {vendorName.Trim()}.";
         return RedirectToAction(nameof(Inventory));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateEquipment(string equipmentName, string category, int stockQuantity, decimal unitPrice, int vendorId)
+    public async Task<IActionResult> CreateEquipment(string? equipmentName, string? category, int stockQuantity, decimal unitPrice, int vendorId)
     {
+        if (string.IsNullOrWhiteSpace(equipmentName))
+        {
+            TempData["Error"] = "Please enter Equipment Name.";
+            return RedirectToAction(nameof(Inventory));
+        }
+
         _db.Equipments.Add(new Equipment
         {
             EquipmentName = equipmentName.Trim(),
-            Category = category.Trim(),
+            Category = string.IsNullOrWhiteSpace(category) ? "Modem" : category.Trim(),
             StockQuantity = Math.Max(0, stockQuantity),
             UnitPrice = Math.Max(1000m, unitPrice),
             VendorId = vendorId
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm thiết bị mới '{equipmentName}' vào kho.";
+        TempData["Success"] = $"Added new equipment '{equipmentName.Trim()}' to inventory.";
         return RedirectToAction(nameof(Inventory));
     }
 
@@ -274,7 +311,7 @@ public class AdminController : Controller
         {
             eq.StockQuantity += addQuantity;
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã nhập thêm +{addQuantity} thiết bị '{eq.EquipmentName}'. Tồn kho mới: {eq.StockQuantity}.";
+            TempData["Success"] = $"Restocked +{addQuantity} units for '{eq.EquipmentName}'. New stock level: {eq.StockQuantity}.";
         }
         return RedirectToAction(nameof(Inventory));
     }
@@ -292,21 +329,27 @@ public class AdminController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateEmployee(
-        string employeeCode,
-        string fullName,
-        string username,
-        string password,
+        string? employeeCode,
+        string? fullName,
+        string? username,
+        string? password,
         UserRole role,
-        string phone,
+        string? phone,
         int retailShopId)
     {
-        if (await _db.Employees.AnyAsync(e => e.Username == username.Trim()))
+        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(username))
         {
-            TempData["Error"] = $"Tên đăng nhập '{username}' đã tồn tại!";
+            TempData["Error"] = "Please enter both Employee Full Name and Username.";
             return RedirectToAction(nameof(Employees));
         }
 
-        int count = await _db.Employees.CountAsync() + 1;
+        string cleanUsername = username.Trim();
+        if (await _db.Employees.AnyAsync(e => e.Username.ToLower() == cleanUsername.ToLower()))
+        {
+            TempData["Error"] = $"Username '{cleanUsername}' already exists!";
+            return RedirectToAction(nameof(Employees));
+        }
+
         string prefix = role switch
         {
             UserRole.RetailEmployee => "NX-RET",
@@ -315,45 +358,85 @@ public class AdminController : Controller
             UserRole.Admin => "NX-ADM",
             _ => "KH"
         };
-        string generatedCode = string.IsNullOrWhiteSpace(employeeCode) ? $"{prefix}-{count:D3}" : employeeCode.Trim();
+
+        string generatedCode;
+        if (!string.IsNullOrWhiteSpace(employeeCode))
+        {
+            generatedCode = employeeCode.Trim();
+            if (await _db.Employees.AnyAsync(e => e.EmployeeCode == generatedCode))
+            {
+                TempData["Error"] = $"Employee Code '{generatedCode}' already exists!";
+                return RedirectToAction(nameof(Employees));
+            }
+        }
+        else
+        {
+            var existingCodes = await _db.Employees
+                .Where(e => e.EmployeeCode.StartsWith(prefix + "-"))
+                .Select(e => e.EmployeeCode)
+                .ToListAsync();
+
+            int maxNum = existingCodes
+                .Select(c => int.TryParse(c.Substring(prefix.Length + 1), out int n) ? n : 0)
+                .DefaultIfEmpty(0)
+                .Max();
+
+            int nextNum = maxNum + 1;
+            generatedCode = $"{prefix}-{nextNum:D3}";
+            while (await _db.Employees.AnyAsync(e => e.EmployeeCode == generatedCode))
+            {
+                nextNum++;
+                generatedCode = $"{prefix}-{nextNum:D3}";
+            }
+        }
+
         string assignedPwd = string.IsNullOrWhiteSpace(password) ? "123" : password.Trim();
 
         _db.Employees.Add(new Employee
         {
             EmployeeCode = generatedCode,
             FullName = fullName.Trim(),
-            Username = username.Trim(),
-            Password = assignedPwd,
+            Username = cleanUsername,
+            Password = PasswordSecurity.HashPassword(assignedPwd),
             Role = role,
             Phone = phone?.Trim() ?? string.Empty,
             RetailShopId = retailShopId
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã cấp tài khoản Nhân viên mới: {fullName} ({generatedCode}) • Tài khoản: '{username.Trim()}' / Mật khẩu: '{assignedPwd}' • Phân quyền bộ phận: {role}.";
+        TempData["Success"] = $"Provisioned new staff account: {fullName.Trim()} ({generatedCode}) • Department Role: {role}.";
         return RedirectToAction(nameof(Employees));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateEmployeeRole(int id, UserRole role, string password)
+    public async Task<IActionResult> UpdateEmployeeRole(int id, UserRole role, string? password)
     {
         var emp = await _db.Employees.FindAsync(id);
         if (emp != null)
         {
             if (emp.Username == "admin" && role != UserRole.Admin)
             {
-                TempData["Error"] = "Không thể hạ quyền tài khoản Chủ Admin gốc (admin)!";
+                TempData["Error"] = "Cannot downgrade the root Admin account role (admin)!";
                 return RedirectToAction(nameof(Employees));
             }
 
-            emp.Role = role;
+            if (emp.Username != "admin")
+            {
+                emp.Role = role;
+            }
+
+            bool pwdChanged = false;
             if (!string.IsNullOrWhiteSpace(password))
             {
-                emp.Password = password.Trim();
+                emp.Password = PasswordSecurity.HashPassword(password.Trim());
+                pwdChanged = true;
             }
+
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã cập nhật phân quyền cho '{emp.FullName}' ({emp.Username}) sang bộ phận: {role}.";
+            TempData["Success"] = pwdChanged
+                ? $"Updated role ({emp.Role}) and password for '{emp.FullName}'."
+                : $"Updated department role for '{emp.FullName}' to {emp.Role}.";
         }
         return RedirectToAction(nameof(Employees));
     }
@@ -367,11 +450,11 @@ public class AdminController : Controller
         {
             _db.Employees.Remove(emp);
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã xóa nhân viên {emp.FullName}.";
+            TempData["Success"] = $"Removed account for {emp.FullName} ({emp.EmployeeCode}).";
         }
         else
         {
-            TempData["Error"] = "Không thể xóa tài khoản Quản trị viên gốc (admin)!";
+            TempData["Error"] = "Cannot delete the root System Administrator account (admin)!";
         }
         return RedirectToAction(nameof(Employees));
     }
@@ -389,6 +472,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexusFpt.Data;
 using NexusFpt.Models;
+using NexusFpt.Services;
 
 namespace NexusFpt.Controllers;
 
@@ -443,24 +527,27 @@ public class AuthController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(string username, string password, string? returnUrl = null)
+    public async Task<IActionResult> Login(string? username, string? password, string? returnUrl = null)
     {
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
         {
-            TempData["Error"] = "Please enter both Full Name / Username and Password.";
+            TempData["Error"] = "Please enter both Username / Phone Number and Password.";
             return RedirectToAction(nameof(Login), new { returnUrl });
         }
 
         string normalizedUser = username.Trim();
+        string normalizedLower = normalizedUser.ToLowerInvariant();
+
+        // Match strictly on unique Username or unambiguous Customer Phone (never on non-unique FullName)
         var user = await _db.Employees
             .Include(e => e.RetailShop)
             .FirstOrDefaultAsync(e =>
-                (e.Username == normalizedUser || e.FullName == normalizedUser || e.Phone == normalizedUser)
-                && e.Password == password);
+                e.Username.ToLower() == normalizedLower ||
+                (e.Role == UserRole.Customer && e.Phone == normalizedUser));
 
-        if (user == null)
+        if (user == null || !PasswordSecurity.VerifyPassword(user.Password, password))
         {
-            TempData["Error"] = "Invalid Full Name / Username or Password. Please try again.";
+            TempData["Error"] = "Invalid Username / Phone Number or Password. Please try again.";
             return RedirectToAction(nameof(Login), new { returnUrl });
         }
 
@@ -488,17 +575,17 @@ public class AuthController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(
-        string fullName,
-        string phone,
+        string? fullName,
+        string? phone,
         string? username,
-        string password,
-        string confirmPassword,
+        string? password,
+        string? confirmPassword,
         int? retailShopId = null,
         string? returnUrl = null)
     {
-        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(password))
+        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(password))
         {
-            TempData["Error"] = "Please fill in Full Name and Password.";
+            TempData["Error"] = "Please fill in Full Name, Contact Phone Number, and Password.";
             return RedirectToAction(nameof(Register), new { returnUrl });
         }
 
@@ -508,23 +595,43 @@ public class AuthController : Controller
             return RedirectToAction(nameof(Register), new { returnUrl });
         }
 
-        // Use Full Name directly as Username (truncated safely to 50 chars to fit DB column)
         string cleanFullName = fullName.Trim();
-        string cleanUsername = string.IsNullOrWhiteSpace(username) ? cleanFullName : username.Trim();
+        string cleanPhone = phone.Trim();
+
+        // Use Contact Phone Number as the unique Customer Username so two customers with the same Full Name can register independently
+        string cleanUsername = string.IsNullOrWhiteSpace(username) ? cleanPhone : username.Trim();
         if (cleanUsername.Length > 50)
         {
             cleanUsername = cleanUsername.Substring(0, 50);
         }
 
-        bool exists = await _db.Employees.AnyAsync(e => e.Username.ToLower() == cleanUsername.ToLower());
+        bool exists = await _db.Employees.AnyAsync(e =>
+            e.Username.ToLower() == cleanUsername.ToLower() ||
+            (!string.IsNullOrEmpty(e.Phone) && e.Phone == cleanPhone));
         if (exists)
         {
-            TempData["Error"] = $"Account name '{cleanUsername}' already exists. Please use a different name or sign in.";
+            TempData["Error"] = $"An account with phone/login ID '{cleanUsername}' already exists. Please sign in instead.";
             return RedirectToAction(nameof(Register), new { returnUrl });
         }
 
-        int customerCount = await _db.Employees.CountAsync(e => e.Role == UserRole.Customer) + 1;
-        string generatedCustomerCode = $"KH-{customerCount:D4}";
+        // Collision-safe KH-xxxx Customer ID generation based on highest existing sequence
+        var existingCodes = await _db.Employees
+            .Where(e => e.EmployeeCode.StartsWith("KH-"))
+            .Select(e => e.EmployeeCode)
+            .ToListAsync();
+
+        int maxSerial = existingCodes
+            .Select(c => int.TryParse(c.Substring(3), out int n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        int nextCustomerSerial = maxSerial + 1;
+        string generatedCustomerCode = $"KH-{nextCustomerSerial:D4}";
+        while (await _db.Employees.AnyAsync(e => e.EmployeeCode == generatedCustomerCode))
+        {
+            nextCustomerSerial++;
+            generatedCustomerCode = $"KH-{nextCustomerSerial:D4}";
+        }
 
         int? assignedShopId = retailShopId ?? await _db.RetailShops.Select(s => (int?)s.Id).FirstOrDefaultAsync();
 
@@ -532,9 +639,9 @@ public class AuthController : Controller
         {
             EmployeeCode = generatedCustomerCode,
             FullName = cleanFullName,
-            Phone = phone?.Trim() ?? string.Empty,
+            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
             Username = cleanUsername,
-            Password = password,
+            Password = PasswordSecurity.HashPassword(password),
             Role = UserRole.Customer,
             RetailShopId = assignedShopId
         };
@@ -629,6 +736,8 @@ public class AuthController : Controller
 
 ===== D:\EProject\Controllers\HomeController.cs =====
 
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NexusFpt.Data;
@@ -717,10 +826,10 @@ public class HomeController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> PlaceOrder(
-        string customerName,
-        string phone,
+        string? customerName,
+        string? phone,
         string? email,
-        string installationAddress,
+        string? installationAddress,
         string? addressProofNumber,
         int servicePlanId,
         int retailShopId,
@@ -732,6 +841,13 @@ public class HomeController : Controller
             TempData["Error"] = "Please register or sign in to a Customer account before placing a service order.";
             return RedirectToAction("Register", "Auth", new { returnUrl = $"/Home/Order?planId={servicePlanId}&connections={numberOfConnections}" });
         }
+
+        if (string.IsNullOrWhiteSpace(customerName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(installationAddress))
+        {
+            TempData["Error"] = "Please fill in Customer Name, Contact Phone, and complete Installation Address.";
+            return RedirectToAction(nameof(Order), new { planId = servicePlanId, connections = numberOfConnections });
+        }
+
         var plan = await _db.ServicePlans.FindAsync(servicePlanId);
         if (plan == null)
         {
@@ -740,15 +856,23 @@ public class HomeController : Controller
         }
 
         var shop = await _db.RetailShops.FindAsync(retailShopId);
+        string cleanCustomerName = customerName.Trim();
+        string cleanPhone = phone.Trim();
+        string cleanAddress = installationAddress.Trim();
 
         // Automatic Regional Infrastructure Check
         var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
             shop,
-            installationAddress.Trim(),
+            cleanAddress,
             plan.ConnectionType,
             hasExistingLandline);
 
-        int nextOrderSerial = await _db.ServiceOrders.CountAsync() + 1;
+        var existingOrderCodes = await _db.ServiceOrders.Select(o => o.OrderCode).ToListAsync();
+        int maxOrderSerial = existingOrderCodes
+            .Select(c => c.Length > 1 && int.TryParse(c.Substring(1), out int n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        int nextOrderSerial = maxOrderSerial + 1;
         string orderCode = NexusBusinessRules.GenerateOrderCode(plan.ConnectionType, nextOrderSerial);
 
         while (await _db.ServiceOrders.AnyAsync(o => o.OrderCode == orderCode))
@@ -760,14 +884,14 @@ public class HomeController : Controller
         var order = new ServiceOrder
         {
             OrderCode = orderCode,
-            CustomerName = customerName.Trim(),
-            Phone = phone.Trim(),
+            CustomerName = cleanCustomerName.Length > 100 ? cleanCustomerName.Substring(0, 100) : cleanCustomerName,
+            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
             Email = email?.Trim() ?? string.Empty,
-            InstallationAddress = installationAddress.Trim(),
+            InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress,
             AddressProofNumber = string.IsNullOrWhiteSpace(addressProofNumber) ? "ID-VERIFIED" : addressProofNumber.Trim(),
             ServicePlanId = servicePlanId,
             RetailShopId = retailShopId,
-            NumberOfConnections = Math.Max(1, numberOfConnections),
+            NumberOfConnections = Math.Clamp(numberOfConnections, 1, 500),
             HasExistingLandline = hasExistingLandline,
             Status = infraCheck.IsEligible ? OrderStatus.AwaitingStaffConfirmation : OrderStatus.NotFeasible,
             TechnicalNote = infraCheck.TechnicalSummary,
@@ -839,17 +963,26 @@ public class HomeController : Controller
 
         if (!vm.HasSearched)
         {
-            // Nếu đang đăng nhập bằng tài khoản Khách hàng (Customer) và có SĐT, ưu tiên hiển thị đơn hàng của khách hàng đó
-            var loggedPhone = User.FindFirst(System.Security.Claims.ClaimTypes.MobilePhone)?.Value;
-            if (User.IsInRole(nameof(UserRole.Customer)) && !string.IsNullOrWhiteSpace(loggedPhone) && await ordersQuery.AnyAsync(o => o.Phone == loggedPhone))
+            bool isInternalStaff = User.IsInRole(nameof(UserRole.Admin))
+                                   || User.IsInRole(nameof(UserRole.RetailEmployee))
+                                   || User.IsInRole(nameof(UserRole.Technical))
+                                   || User.IsInRole(nameof(UserRole.Accounts));
+
+            var loggedPhone = User.FindFirst(ClaimTypes.MobilePhone)?.Value;
+
+            if (isInternalStaff)
+            {
+                vm.MatchedOrders = await ordersQuery.OrderByDescending(o => o.OrderDate).Take(10).ToListAsync();
+            }
+            else if (User.IsInRole(nameof(UserRole.Customer)) && !string.IsNullOrWhiteSpace(loggedPhone))
             {
                 vm.Phone = loggedPhone;
-                vm.HasSearched = true;
                 vm.MatchedOrders = await ordersQuery.Where(o => o.Phone == loggedPhone).OrderByDescending(o => o.OrderDate).ToListAsync();
             }
             else
             {
-                vm.MatchedOrders = await ordersQuery.OrderByDescending(o => o.OrderDate).Take(10).ToListAsync();
+                // Do NOT leak recent customer orders/PII to unauthenticated visitors before searching
+                vm.MatchedOrders = new List<ServiceOrder>();
             }
         }
         else
@@ -902,25 +1035,75 @@ public class HomeController : Controller
     }
 
     /// <summary>
-    /// Cho phép Khách hàng tự cập nhật thông tin liên hệ hoặc đổi gói cước (Plan Change) theo đúng đặc tả đề bài
+    /// Cho phép Khách hàng chính chủ (hoặc Admin / Nhân viên Quầy) cập nhật thông tin liên hệ hoặc đổi gói cước
+    /// trước khi đơn được kích hoạt hoàn tất (Connected)
     /// </summary>
     [HttpPost]
+    [Authorize]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateCustomerOrder(int orderId, string phone, string installationAddress, int servicePlanId)
+    public async Task<IActionResult> UpdateCustomerOrder(int orderId, string? phone, string? installationAddress, int servicePlanId)
     {
-        var order = await _db.ServiceOrders.FindAsync(orderId);
-        if (order != null)
+        if (string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(installationAddress))
         {
-            order.Phone = phone.Trim();
-            order.InstallationAddress = installationAddress.Trim();
-            order.ServicePlanId = servicePlanId;
-            await _db.SaveChangesAsync();
+            TempData["Error"] = "Please provide both Contact Phone and Installation Address.";
+            return RedirectToAction(nameof(Track));
+        }
 
-            TempData["Success"] = $"Updated contact details & service plan for Order {order.OrderCode} successfully!";
+        var order = await _db.ServiceOrders
+            .Include(o => o.RetailShop)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
+
+        if (order == null)
+        {
+            TempData["Error"] = "Service order not found.";
+            return RedirectToAction(nameof(Track));
+        }
+
+        bool isStaffOrAdmin = User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.RetailEmployee));
+        string loggedPhone = User.FindFirst(ClaimTypes.MobilePhone)?.Value?.Trim() ?? string.Empty;
+        string loggedUsername = User.FindFirst("Username")?.Value?.Trim() ?? string.Empty;
+        bool isOwner = !string.IsNullOrEmpty(loggedPhone) && (order.Phone == loggedPhone || order.Phone == loggedUsername);
+
+        if (!isStaffOrAdmin && !isOwner)
+        {
+            TempData["Error"] = "Security Access Control: You can only modify service orders belonging to your own account.";
             return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
         }
 
-        return RedirectToAction(nameof(Track));
+        if (order.Status == OrderStatus.Connected || order.Status == OrderStatus.NotFeasible)
+        {
+            TempData["Error"] = $"Order {order.OrderCode} is already {order.Status} and cannot be edited online. Please contact Support 1800 9988.";
+            return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
+        }
+
+        var newPlan = await _db.ServicePlans.FindAsync(servicePlanId);
+        if (newPlan == null)
+        {
+            TempData["Error"] = "Selected service plan is invalid.";
+            return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
+        }
+
+        string cleanPhone = phone.Trim();
+        string cleanAddress = installationAddress.Trim();
+
+        order.Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone;
+        order.InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress;
+        order.ServicePlanId = servicePlanId;
+
+        // Re-verify regional infrastructure when customer changes address or connection type
+        var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
+            order.RetailShop,
+            order.InstallationAddress,
+            newPlan.ConnectionType,
+            order.HasExistingLandline);
+
+        order.Status = infraCheck.IsEligible ? OrderStatus.AwaitingStaffConfirmation : OrderStatus.NotFeasible;
+        order.TechnicalNote = $"[UPDATED & RE-VERIFIED] {infraCheck.TechnicalSummary}";
+
+        await _db.SaveChangesAsync();
+
+        TempData["Success"] = $"Updated contact details & service plan for Order {order.OrderCode} (infrastructure re-verified)!";
+        return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
     }
 
     [HttpPost]
@@ -1035,16 +1218,22 @@ public class PortalController : Controller
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,RetailEmployee")]
     public async Task<IActionResult> CreateOrderAtRetail(
-        string customerName,
-        string phone,
+        string? customerName,
+        string? phone,
         string? email,
-        string installationAddress,
+        string? installationAddress,
         string? addressProofNumber,
         int servicePlanId,
         int retailShopId,
         int numberOfConnections = 1,
         bool hasExistingLandline = false)
     {
+        if (string.IsNullOrWhiteSpace(customerName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(installationAddress))
+        {
+            TempData["Error"] = "Please enter Customer Name, Contact Phone, and Installation Address.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
+        }
+
         var plan = await _db.ServicePlans.FindAsync(servicePlanId);
         if (plan == null)
         {
@@ -1052,14 +1241,23 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "retail" });
         }
 
+        string cleanCustomer = customerName.Trim();
+        string cleanPhone = phone.Trim();
+        string cleanAddress = installationAddress.Trim();
+
         var shop = await _db.RetailShops.FindAsync(retailShopId);
         var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
             shop,
-            installationAddress.Trim(),
+            cleanAddress,
             plan.ConnectionType,
             hasExistingLandline);
 
-        int nextSerial = await _db.ServiceOrders.CountAsync() + 1;
+        var existingOrderCodes = await _db.ServiceOrders.Select(o => o.OrderCode).ToListAsync();
+        int maxOrderSerial = existingOrderCodes
+            .Select(c => c.Length > 1 && int.TryParse(c.Substring(1), out int n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        int nextSerial = maxOrderSerial + 1;
         string orderCode = NexusBusinessRules.GenerateOrderCode(plan.ConnectionType, nextSerial);
         while (await _db.ServiceOrders.AnyAsync(o => o.OrderCode == orderCode))
         {
@@ -1070,14 +1268,14 @@ public class PortalController : Controller
         var order = new ServiceOrder
         {
             OrderCode = orderCode,
-            CustomerName = customerName.Trim(),
-            Phone = phone.Trim(),
+            CustomerName = cleanCustomer.Length > 100 ? cleanCustomer.Substring(0, 100) : cleanCustomer,
+            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
             Email = email?.Trim() ?? string.Empty,
-            InstallationAddress = installationAddress.Trim(),
+            InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress,
             AddressProofNumber = string.IsNullOrWhiteSpace(addressProofNumber) ? "ID-RETAIL-HUB" : addressProofNumber.Trim(),
             ServicePlanId = servicePlanId,
             RetailShopId = retailShopId,
-            NumberOfConnections = Math.Max(1, numberOfConnections),
+            NumberOfConnections = Math.Clamp(numberOfConnections, 1, 500),
             HasExistingLandline = hasExistingLandline,
             Status = infraCheck.IsEligible ? OrderStatus.Feasible : OrderStatus.NotFeasible,
             TechnicalNote = infraCheck.IsEligible
@@ -1103,10 +1301,18 @@ public class PortalController : Controller
     [Authorize(Roles = "Admin,RetailEmployee")]
     public async Task<IActionResult> ConfirmAndForwardToTechnical(int orderId, string? staffCallNote)
     {
-        var order = await _db.ServiceOrders.FindAsync(orderId);
+        var order = await _db.ServiceOrders
+            .Include(o => o.ConnectionAccount)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null)
         {
             TempData["Error"] = "Service order not found.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
+        }
+
+        if (order.Status == OrderStatus.Connected || order.ConnectionAccount != null)
+        {
+            TempData["Error"] = $"Order {order.OrderCode} is already activated (Connected) and cannot be modified.";
             return RedirectToAction(nameof(Index), new { tab = "retail" });
         }
 
@@ -1128,16 +1334,28 @@ public class PortalController : Controller
     [Authorize(Roles = "Admin,RetailEmployee")]
     public async Task<IActionResult> RejectUnconfirmedOrder(int orderId, string? staffCallNote)
     {
-        var order = await _db.ServiceOrders.FindAsync(orderId);
-        if (order != null)
+        var order = await _db.ServiceOrders
+            .Include(o => o.ConnectionAccount)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order == null)
         {
-            order.Status = OrderStatus.NotFeasible;
-            order.TechnicalNote = string.IsNullOrWhiteSpace(staffCallNote)
-                ? "[STAFF CALL CANCELED] Customer could not be reached or declined installation during confirmation call."
-                : $"[STAFF CALL CANCELED] {staffCallNote.Trim()}";
-            await _db.SaveChangesAsync();
-            TempData["Error"] = $"Order {order.OrderCode} has been marked canceled / not feasible.";
+            TempData["Error"] = "Service order not found.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
         }
+
+        if (order.Status == OrderStatus.Connected || order.ConnectionAccount != null)
+        {
+            TempData["Error"] = $"Order {order.OrderCode} is already activated (Connected) and cannot be canceled.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
+        }
+
+        order.Status = OrderStatus.NotFeasible;
+        order.TechnicalNote = string.IsNullOrWhiteSpace(staffCallNote)
+            ? "[STAFF CALL CANCELED] Customer could not be reached or declined installation during confirmation call."
+            : $"[STAFF CALL CANCELED] {staffCallNote.Trim()}";
+        await _db.SaveChangesAsync();
+        TempData["Error"] = $"Order {order.OrderCode} has been marked canceled / not feasible.";
+
         return RedirectToAction(nameof(Index), new { tab = "retail" });
     }
 
@@ -1146,10 +1364,18 @@ public class PortalController : Controller
     [Authorize(Roles = "Admin,Technical")]
     public async Task<IActionResult> UpdateFeasibility(int orderId, bool isFeasible, string? technicalNote)
     {
-        var order = await _db.ServiceOrders.FindAsync(orderId);
+        var order = await _db.ServiceOrders
+            .Include(o => o.ConnectionAccount)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null)
         {
             TempData["Error"] = "Service order not found.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
+        }
+
+        if (order.Status == OrderStatus.Connected || order.ConnectionAccount != null)
+        {
+            TempData["Error"] = $"Order {order.OrderCode} is already Connected and cannot change feasibility status.";
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
@@ -1181,19 +1407,41 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
-        if (order.ConnectionAccount != null)
+        if (order.ConnectionAccount != null || order.Status == OrderStatus.Connected)
         {
-            TempData["Error"] = $"Order {order.OrderCode} is already activated with Account ID {order.ConnectionAccount.AccountCode}.";
+            TempData["Error"] = $"Order {order.OrderCode} is already activated with Account ID {order.ConnectionAccount?.AccountCode}.";
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
-        var equipment = await _db.Equipments.FindAsync(equipmentId);
-        if (equipment != null && equipment.StockQuantity > 0)
+        if (order.Status != OrderStatus.Feasible)
         {
-            equipment.StockQuantity -= 1;
+            TempData["Error"] = $"Order {order.OrderCode} must pass feasibility/confirmation (Status: Feasible) before activation. Current status: {order.Status}.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
-        int nextAccSerial = await _db.ConnectionAccounts.CountAsync() + 1;
+        int requiredEquipmentQty = Math.Max(1, order.NumberOfConnections);
+        var equipment = await _db.Equipments.FindAsync(equipmentId);
+        if (equipment == null)
+        {
+            TempData["Error"] = "Please select a valid hardware equipment model.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
+        }
+
+        if (equipment.StockQuantity < requiredEquipmentQty)
+        {
+            TempData["Error"] = $"Insufficient hardware stock for '{equipment.EquipmentName}': required {requiredEquipmentQty} unit(s), only {equipment.StockQuantity} unit(s) remaining in stock. Please restock first.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
+        }
+
+        equipment.StockQuantity -= requiredEquipmentQty;
+
+        var existingAccCodes = await _db.ConnectionAccounts.Select(a => a.AccountCode).ToListAsync();
+        int maxAccSerial = existingAccCodes
+            .Select(c => c.Length > 4 && int.TryParse(c.Substring(4), out int n) ? n : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        int nextAccSerial = maxAccSerial + 1;
         string cityCode = order.RetailShop?.CityCode ?? "028";
         string accountCode = NexusBusinessRules.GenerateAccountCode(order.ServicePlan.ConnectionType, cityCode, nextAccSerial);
 
@@ -1203,26 +1451,33 @@ public class PortalController : Controller
             accountCode = NexusBusinessRules.GenerateAccountCode(order.ServicePlan.ConnectionType, cityCode, nextAccSerial);
         }
 
+        string customerPin = NexusBusinessRules.GenerateCustomerPin(nextAccSerial);
+        while (await _db.ConnectionAccounts.AnyAsync(a => a.CustomerPin == customerPin))
+        {
+            nextAccSerial++;
+            customerPin = NexusBusinessRules.GenerateCustomerPin(nextAccSerial);
+        }
+
         decimal discountPercent = NexusBusinessRules.CalculateBulkDiscountPercent(order.NumberOfConnections);
 
         var newAccount = new ConnectionAccount
         {
             AccountCode = accountCode,
-            CustomerPin = NexusBusinessRules.GenerateCustomerPin(nextAccSerial),
+            CustomerPin = customerPin,
             ServiceOrderId = order.Id,
-            EquipmentId = equipment?.Id,
+            EquipmentId = equipment.Id,
             Status = ConnectionStatus.Active,
             ActivatedDate = DateTime.Now,
             DiscountPercent = discountPercent
         };
 
         order.Status = OrderStatus.Connected;
-        order.TechnicalNote = $"Connection activated & hardware assigned ({equipment?.EquipmentName ?? "NEXUS Gateway"}).";
+        order.TechnicalNote = $"Connection activated & {requiredEquipmentQty}x hardware assigned ({equipment.EquipmentName}).";
 
         _db.ConnectionAccounts.Add(newAccount);
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Connection Activated • 16-Char Account ID: {accountCode} (Bulk Discount: {discountPercent}%)";
+        TempData["Success"] = $"Connection Activated • 16-Char Account ID: {accountCode} • Deducted {requiredEquipmentQty}x '{equipment.EquipmentName}' from stock (Bulk Discount: {discountPercent}%).";
         return RedirectToAction(nameof(Index), new { tab = "technical" });
     }
 
@@ -1267,7 +1522,7 @@ public class PortalController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,Technical")]
-    public async Task<IActionResult> TechCreateEquipment(string equipmentName, string category, int stockQuantity, decimal unitPrice, int vendorId)
+    public async Task<IActionResult> TechCreateEquipment(string? equipmentName, string? category, int stockQuantity, decimal unitPrice, int vendorId)
     {
         if (string.IsNullOrWhiteSpace(equipmentName))
         {
@@ -1275,9 +1530,10 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
+        string cleanName = equipmentName.Trim();
         _db.Equipments.Add(new Equipment
         {
-            EquipmentName = equipmentName.Trim(),
+            EquipmentName = cleanName.Length > 100 ? cleanName.Substring(0, 100) : cleanName,
             Category = string.IsNullOrWhiteSpace(category) ? "Modem" : category.Trim(),
             StockQuantity = Math.Max(0, stockQuantity),
             UnitPrice = Math.Max(1000m, unitPrice),
@@ -1285,14 +1541,14 @@ public class PortalController : Controller
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Technical Department added new equipment '{equipmentName.Trim()}' (Stock: {Math.Max(0, stockQuantity)}).";
+        TempData["Success"] = $"Technical Department added new equipment '{cleanName}' (Stock: {Math.Max(0, stockQuantity)}).";
         return RedirectToAction(nameof(Index), new { tab = "technical" });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,Technical")]
-    public async Task<IActionResult> TechUpdateEquipment(int equipmentId, string equipmentName, string category, decimal unitPrice, int stockQuantity)
+    public async Task<IActionResult> TechUpdateEquipment(int equipmentId, string? equipmentName, string? category, decimal unitPrice, int stockQuantity)
     {
         var eq = await _db.Equipments.FindAsync(equipmentId);
         if (eq != null)
@@ -1327,7 +1583,7 @@ public class PortalController : Controller
     [Authorize(Roles = "Admin,Accounts")]
     public async Task<IActionResult> GenerateBill(
         int connectionAccountId,
-        string billingMonth,
+        string? billingMonth,
         bool includeSecurityDeposit = false,
         decimal usageOrCallCharges = 0m,
         decimal equipmentReplacementCharge = 0m)
@@ -1343,13 +1599,49 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "accounts" });
         }
 
+        if (account.Status != ConnectionStatus.Active)
+        {
+            TempData["Error"] = $"Cannot generate bill for Account {account.AccountCode} because its status is {account.Status} (only Active connections can be billed).";
+            return RedirectToAction(nameof(Index), new { tab = "accounts" });
+        }
+
+        string cleanMonth = string.IsNullOrWhiteSpace(billingMonth) ? DateTime.Now.ToString("MM/yyyy") : billingMonth.Trim();
+        if (cleanMonth.Length > 30) cleanMonth = cleanMonth.Substring(0, 30);
+
+        bool duplicateBillExists = await _db.Bills.AnyAsync(b =>
+            b.ConnectionAccountId == connectionAccountId && b.BillingMonth == cleanMonth);
+        if (duplicateBillExists)
+        {
+            TempData["Error"] = $"An invoice for Account {account.AccountCode} for billing month '{cleanMonth}' already exists.";
+            return RedirectToAction(nameof(Index), new { tab = "accounts" });
+        }
+
+        string ymPrefix = $"NX-INV-{DateTime.Now:yyMM}-";
+        var existingMonthBills = await _db.Bills
+            .Where(b => b.BillNumber.StartsWith(ymPrefix))
+            .Select(b => b.BillNumber)
+            .ToListAsync();
+
+        int maxBillSeq = existingMonthBills
+            .Select(n => int.TryParse(n.Substring(ymPrefix.Length), out int seq) ? seq : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        int nextBillSeq = maxBillSeq + 1;
+        string billNumber = $"{ymPrefix}{nextBillSeq:D4}";
+        while (await _db.Bills.AnyAsync(b => b.BillNumber == billNumber))
+        {
+            nextBillSeq++;
+            billNumber = $"{ymPrefix}{nextBillSeq:D4}";
+        }
+
         var bill = NexusBusinessRules.CalculateBill(
             account,
-            string.IsNullOrWhiteSpace(billingMonth) ? DateTime.Now.ToString("MM/yyyy") : billingMonth.Trim(),
+            cleanMonth,
             includeSecurityDeposit,
             Math.Max(0m, usageOrCallCharges),
             Math.Max(0m, equipmentReplacementCharge));
-        bill.BillNumber = $"NX-INV-{DateTime.Now:yyMM}-{Random.Shared.Next(100, 999)}";
+        bill.BillNumber = billNumber;
 
         _db.Bills.Add(bill);
         await _db.SaveChangesAsync();
@@ -1361,96 +1653,803 @@ public class PortalController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,RetailEmployee,Accounts")]
-    public async Task<IActionResult> PayBill(int billId, string paymentChannel, string returnTab = "accounts", decimal? paidAmount = null)
+    public async Task<IActionResult> PayBill(int billId, string? paymentChannel, string returnTab = "accounts", decimal? paidAmount = null)
     {
         var bill = await _db.Bills
             .Include(b => b.ConnectionAccount)
             .FirstOrDefaultAsync(b => b.Id == billId);
 
-        if (bill != null)
+        if (bill == null)
         {
-            decimal remainingDue = bill.DueAmount;
-            decimal amountToPay = (paidAmount.HasValue && paidAmount.Value > 0m)
-                ? Math.Min(remainingDue, paidAmount.Value)
-                : remainingDue;
-
-            bill.PaidAmount = Math.Min(bill.TotalAmount, bill.PaidAmount + amountToPay);
-            bill.PaidDate = DateTime.Now;
-            bill.PaymentChannel = string.IsNullOrWhiteSpace(paymentChannel) ? "NEXUS Retail Outlet" : paymentChannel;
-            await _db.SaveChangesAsync();
-
-            string statusSummary = bill.IsPaid
-                ? "PAID IN FULL"
-                : $"PARTIAL PAYMENT • Remaining Due: {NexusBusinessRules.FormatVnd(bill.DueAmount)}";
-
-            TempData["Success"] = $"Recorded payment of {NexusBusinessRules.FormatVnd(amountToPay)} for Invoice {bill.BillNumber} via {bill.PaymentChannel} ({statusSummary}).";
+            TempData["Error"] = "Invoice not found.";
+            return RedirectToAction(nameof(Index), new { tab = returnTab });
         }
+
+        if (bill.IsPaid)
+        {
+            TempData["Error"] = $"Invoice {bill.BillNumber} is already paid in full.";
+            return RedirectToAction(nameof(Index), new { tab = returnTab });
+        }
+
+        if (paidAmount.HasValue && paidAmount.Value <= 0m)
+        {
+            TempData["Error"] = "Payment amount must be greater than 0 VNĐ.";
+            return RedirectToAction(nameof(Index), new { tab = returnTab });
+        }
+
+        decimal remainingDue = bill.DueAmount;
+        decimal amountToPay = paidAmount.HasValue
+            ? Math.Min(remainingDue, paidAmount.Value)
+            : remainingDue;
+
+        bill.PaidAmount = Math.Min(bill.TotalAmount, bill.PaidAmount + amountToPay);
+        bill.PaidDate = DateTime.Now;
+        bill.PaymentChannel = string.IsNullOrWhiteSpace(paymentChannel) ? "NEXUS Retail Outlet" : paymentChannel.Trim();
+        await _db.SaveChangesAsync();
+
+        string statusSummary = bill.IsPaid
+            ? "PAID IN FULL"
+            : $"PARTIAL PAYMENT • Remaining Due: {NexusBusinessRules.FormatVnd(bill.DueAmount)}";
+
+        TempData["Success"] = $"Recorded payment of {NexusBusinessRules.FormatVnd(amountToPay)} for Invoice {bill.BillNumber} via {bill.PaymentChannel} ({statusSummary}).";
 
         return RedirectToAction(nameof(Index), new { tab = returnTab });
     }
+}
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreatePlan(
-        string planName,
-        ConnectionType connectionType,
-        string subCategory,
-        string validity,
-        decimal baseCharge,
-        string? callChargeDetails)
+
+===== D:\EProject\Data\NexusDbContext.cs =====
+
+using Microsoft.EntityFrameworkCore;
+using NexusFpt.Models;
+using NexusFpt.Services;
+
+namespace NexusFpt.Data;
+
+public class NexusDbContext : DbContext
+{
+    public NexusDbContext(DbContextOptions<NexusDbContext> options) : base(options)
     {
-        var plan = new ServicePlan
+    }
+
+    public DbSet<RetailShop> RetailShops => Set<RetailShop>();
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<Vendor> Vendors => Set<Vendor>();
+    public DbSet<Equipment> Equipments => Set<Equipment>();
+    public DbSet<ServicePlan> ServicePlans => Set<ServicePlan>();
+    public DbSet<ServiceOrder> ServiceOrders => Set<ServiceOrder>();
+    public DbSet<ConnectionAccount> ConnectionAccounts => Set<ConnectionAccount>();
+    public DbSet<Bill> Bills => Set<Bill>();
+    public DbSet<CustomerFeedback> CustomerFeedbacks => Set<CustomerFeedback>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<Employee>()
+            .HasIndex(e => e.Username)
+            .IsUnique();
+
+        modelBuilder.Entity<Employee>()
+            .HasIndex(e => e.EmployeeCode)
+            .IsUnique();
+
+        modelBuilder.Entity<Bill>()
+            .HasIndex(b => b.BillNumber)
+            .IsUnique();
+
+        modelBuilder.Entity<ServiceOrder>()
+            .HasIndex(o => o.OrderCode)
+            .IsUnique();
+
+        modelBuilder.Entity<ConnectionAccount>()
+            .HasIndex(a => a.AccountCode)
+            .IsUnique();
+
+        modelBuilder.Entity<ConnectionAccount>()
+            .HasOne(a => a.ServiceOrder)
+            .WithOne(o => o.ConnectionAccount)
+            .HasForeignKey<ConnectionAccount>(a => a.ServiceOrderId);
+    }
+}
+
+public static class DbInitializer
+{
+    public static void Seed(NexusDbContext db)
+    {
+        db.Database.EnsureCreated();
+
+        // Ensure SQL Server schema supports PBKDF2 password hashes (NVARCHAR(255)) and unique user/bill keys
+        if (db.Database.IsSqlServer())
         {
-            PlanName = planName.Trim(),
-            ConnectionType = connectionType,
-            SubCategory = string.IsNullOrWhiteSpace(subCategory) ? "Trọn Gói" : subCategory.Trim(),
-            Validity = string.IsNullOrWhiteSpace(validity) ? "1 Tháng" : validity.Trim(),
-            BaseCharge = Math.Max(1000m, baseCharge),
-            SecurityDeposit = NexusBusinessRules.GetDefaultSecurityDeposit(connectionType),
-            CallChargeDetails = callChargeDetails?.Trim() ?? "Gói cước viễn thông NEXUS TELECOM",
-            IsActive = true
+            db.Database.ExecuteSqlRaw(@"
+                IF EXISTS (
+                    SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_NAME = 'Employees' AND COLUMN_NAME = 'Password' AND CHARACTER_MAXIMUM_LENGTH < 255
+                )
+                BEGIN
+                    ALTER TABLE dbo.Employees ALTER COLUMN Password NVARCHAR(255) NOT NULL;
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Employees_Username' AND object_id = OBJECT_ID('dbo.Employees'))
+                    CREATE UNIQUE INDEX UX_Employees_Username ON dbo.Employees(Username);
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Employees_EmployeeCode' AND object_id = OBJECT_ID('dbo.Employees'))
+                    CREATE UNIQUE INDEX UX_Employees_EmployeeCode ON dbo.Employees(EmployeeCode);
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Bills_BillNumber' AND object_id = OBJECT_ID('dbo.Bills'))
+                    CREATE UNIQUE INDEX UX_Bills_BillNumber ON dbo.Bills(BillNumber);
+            ");
+        }
+
+        // Migrate any legacy plaintext passwords to PBKDF2 hashes cleanly on startup
+        if (db.Employees.Any())
+        {
+            bool hashedAny = false;
+            foreach (var emp in db.Employees.ToList())
+            {
+                if (!PasswordSecurity.IsHashed(emp.Password))
+                {
+                    emp.Password = PasswordSecurity.HashPassword(emp.Password);
+                    hashedAny = true;
+                }
+            }
+            if (hashedAny)
+            {
+                db.SaveChanges();
+            }
+        }
+
+        // Nếu CSDL đã tồn tại nhưng đang lưu mệnh giá nhỏ (< 10.000), tự động quy đổi sang VNĐ (nhân 1.000)
+        if (db.ServicePlans.Any())
+        {
+            var oldPlans = db.ServicePlans.Where(p => p.BaseCharge < 10000m).ToList();
+            if (oldPlans.Any())
+            {
+                foreach (var p in oldPlans)
+                {
+                    p.BaseCharge *= 1000m;
+                    p.SecurityDeposit *= 1000m;
+                    p.Validity = p.Validity switch
+                    {
+                        "1 Month" or "Monthly" => "1 Tháng",
+                        "3 Months" or "Quarterly" => "3 Tháng (Quý)",
+                        "6 Months" => "6 Tháng",
+                        "1 Year" => "1 Năm",
+                        _ => p.Validity
+                    };
+                }
+
+                foreach (var eq in db.Equipments.Where(e => e.UnitPrice < 10000m))
+                {
+                    eq.UnitPrice *= 1000m;
+                }
+
+                foreach (var b in db.Bills.Where(x => x.TotalAmount < 100000m))
+                {
+                    b.PlanRentalAmount *= 1000m;
+                    b.SecurityDepositAmount *= 1000m;
+                    b.UsageOrCallCharges *= 1000m;
+                    b.EquipmentReplacementCharge *= 1000m;
+                    b.DiscountAmount *= 1000m;
+                    b.ServiceTaxAmount = Math.Round(b.ServiceTaxAmount * 1000m, 0);
+                    b.TotalAmount = Math.Round(b.TotalAmount * 1000m, 0);
+                    b.PaidAmount = Math.Round(b.PaidAmount * 1000m, 0);
+                }
+
+                db.SaveChanges();
+            }
+
+            // Sync & verify all 18 official NEXUS Specification ServicePlans strictly by (ConnectionType, BaseCharge)
+            var allDbPlans = db.ServicePlans.OrderBy(p => p.Id).ToList();
+            if (allDbPlans.Any())
+            {
+                var officialSpecPlans = new (ConnectionType Type, decimal BaseCharge, decimal Deposit, string Name, string Sub, string Val, string Details)[]
+                {
+                    // --- DIAL-UP CONNECTION (7 plans • Security Deposit: 325,000 ₫) ---
+                    (ConnectionType.DialUp, 50000m, 325000m, "NEXUS Dial-Up Pulse 10H", "Hourly Basis", "1 Month", "10 Hours Dial-Up Internet access — 1 Month validity (Requires active NEXUS Landline)."),
+                    (ConnectionType.DialUp, 130000m, 325000m, "NEXUS Dial-Up Pulse 30H", "Hourly Basis", "3 Months", "30 Hours Dial-Up Internet access — 3 Months validity."),
+                    (ConnectionType.DialUp, 260000m, 325000m, "NEXUS Dial-Up Pulse 60H", "Hourly Basis", "6 Months", "60 Hours Dial-Up Internet access — 6 Months validity."),
+                    (ConnectionType.DialUp, 75000m, 325000m, "NEXUS Dial-Up 28K Unlimited — Monthly", "Unlimited 28Kbps", "1 Month", "Unlimited 28Kbps Dial-Up Internet connection — Monthly tariff."),
+                    (ConnectionType.DialUp, 150000m, 325000m, "NEXUS Dial-Up 28K Unlimited — Quarterly", "Unlimited 28Kbps", "3 Months (Quarterly)", "Unlimited 28Kbps Dial-Up Internet connection — Quarterly tariff."),
+                    (ConnectionType.DialUp, 100000m, 325000m, "NEXUS Dial-Up 56K Unlimited — Monthly", "Unlimited 56Kbps", "1 Month", "Unlimited 56Kbps high-speed Dial-Up connection — Monthly tariff."),
+                    (ConnectionType.DialUp, 180000m, 325000m, "NEXUS Dial-Up 56K Unlimited — Quarterly", "Unlimited 56Kbps", "3 Months (Quarterly)", "Unlimited 56Kbps high-speed Dial-Up connection — Quarterly tariff."),
+
+                    // --- BROADBAND CONNECTION (6 plans • Security Deposit: 500,000 ₫) ---
+                    (ConnectionType.Broadband, 175000m, 500000m, "NEXUS Fiber Flex 30H", "Hourly Basis", "1 Month", "30 Hours Broadband Fiber high-speed access — 1 Month validity."),
+                    (ConnectionType.Broadband, 315000m, 500000m, "NEXUS Fiber Flex 60H", "Hourly Basis", "6 Months", "60 Hours Broadband Fiber high-speed access — 6 Months validity."),
+                    (ConnectionType.Broadband, 225000m, 500000m, "NEXUS Core 64 Unlimited — Monthly", "Unlimited 64Kbps", "1 Month", "Unlimited 64Kbps Broadband Fiber connection 24/7 — Monthly tariff."),
+                    (ConnectionType.Broadband, 400000m, 500000m, "NEXUS Core 64 Unlimited — Quarterly", "Unlimited 64Kbps", "3 Months (Quarterly)", "Unlimited 64Kbps Broadband Fiber connection 24/7 — Quarterly tariff."),
+                    (ConnectionType.Broadband, 350000m, 500000m, "NEXUS Hyper 128 Pro — Monthly", "Unlimited 128Kbps", "1 Month", "Unlimited 128Kbps Enterprise & Home Broadband Fiber — Monthly tariff."),
+                    (ConnectionType.Broadband, 445000m, 500000m, "NEXUS Hyper 128 Pro — Quarterly", "Unlimited 128Kbps", "3 Months (Quarterly)", "Unlimited 128Kbps Enterprise & Home Broadband Fiber — Quarterly tariff."),
+
+                    // --- LANDLINE CONNECTION (5 plans • Security Deposit: 250,000 ₫) ---
+                    (ConnectionType.Landline, 75000m, 250000m, "NEXUS Voice Local — Annual", "Local Plan", "1 Year", "Annual Landline subscription (Unlimited Rental) + Local call rate: 550 ₫/min."),
+                    (ConnectionType.Landline, 35000m, 250000m, "NEXUS Voice Local — Monthly", "Local Plan", "1 Month", "Monthly Landline subscription + Local call rate: 750 ₫/min."),
+                    (ConnectionType.Landline, 125000m, 250000m, "NEXUS Voice STD National — Monthly", "STD Plan", "1 Month", "Local: 700 ₫/min • Long-distance (STD): 2.250 ₫/min • Mobile Messaging: 1.000 ₫/min."),
+                    (ConnectionType.Landline, 420000m, 250000m, "NEXUS Voice STD National — Half-Yearly", "STD Plan", "6 Months", "Local: 600 ₫/min • Long-distance (STD): 2.000 ₫/min • Mobile Messaging: 1.150 ₫/min."),
+                    (ConnectionType.Landline, 750000m, 250000m, "NEXUS Voice STD National — Annual", "STD Plan", "1 Year", "Local: 600 ₫/min • Long-distance (STD): 1.750 ₫/min • Mobile Messaging: 1.250 ₫/min.")
+                };
+
+                foreach (var spec in officialSpecPlans)
+                {
+                    var existing = allDbPlans.FirstOrDefault(p => p.ConnectionType == spec.Type && p.BaseCharge == spec.BaseCharge);
+                    if (existing != null)
+                    {
+                        existing.PlanName = spec.Name;
+                        existing.SubCategory = spec.Sub;
+                        existing.Validity = spec.Val;
+                        existing.SecurityDeposit = spec.Deposit;
+                        existing.CallChargeDetails = spec.Details;
+                        existing.IsActive = true;
+                    }
+                    else
+                    {
+                        db.ServicePlans.Add(new ServicePlan
+                        {
+                            PlanName = spec.Name,
+                            ConnectionType = spec.Type,
+                            SubCategory = spec.Sub,
+                            Validity = spec.Val,
+                            BaseCharge = spec.BaseCharge,
+                            SecurityDeposit = spec.Deposit,
+                            CallChargeDetails = spec.Details,
+                            IsActive = true
+                        });
+                    }
+                }
+
+                foreach (var eq in db.Equipments.ToList())
+                {
+                    if (eq.EquipmentName.Contains("Bộ Phát") || eq.EquipmentName.Contains("Wi-Fi"))
+                        eq.EquipmentName = "NEXUS Dual-Band Fiber Wi-Fi Gateway";
+                    else if (eq.EquipmentName.Contains("Router"))
+                        eq.EquipmentName = "NEXUS Enterprise Core Gigabit Router";
+                    else if (eq.EquipmentName.Contains("Dial-Up") || eq.EquipmentName.Contains("PSTN"))
+                        eq.EquipmentName = "NEXUS PSTN Dial-Up Modem";
+                    else if (eq.EquipmentName.Contains("Điện Thoại") || eq.EquipmentName.Contains("Voice"))
+                        eq.EquipmentName = "NEXUS Voice Fixed Telephone Handset";
+                }
+
+                db.SaveChanges();
+            }
+
+            // Đảm bảo có sẵn tài khoản mẫu Khách hàng (Customer) để kiểm thử đăng nhập & phân quyền
+            if (!db.Employees.Any(e => e.Role == UserRole.Customer))
+            {
+                var defaultShopId = db.RetailShops.Select(s => (int?)s.Id).FirstOrDefault();
+                db.Employees.Add(new Employee
+                {
+                    EmployeeCode = "KH-0001",
+                    FullName = "Nguyễn Hoàng Nam (Khách Hàng)",
+                    Username = "0909123456",
+                    Password = PasswordSecurity.HashPassword("123"),
+                    Role = UserRole.Customer,
+                    Phone = "0909123456",
+                    RetailShopId = defaultShopId
+                });
+                db.SaveChanges();
+            }
+
+            // Đảm bảo Điểm giao dịch (RetailShops) phủ sóng toàn quốc đủ 63 Tỉnh / Thành phố Việt Nam
+            EnsureAllVietnamProvinceShops(db);
+            return;
+        }
+
+        // 1. Điểm giao dịch NEXUS TELECOM
+        var shops = new List<RetailShop>
+        {
+            new()
+            {
+                ShopName = "Điểm Giao Dịch Trung Tâm Sài Gòn",
+                CityName = "TP. Hồ Chí Minh",
+                CityCode = "028",
+                Address = "33 Lê Duẩn, Quận 1, TP. Hồ Chí Minh",
+                ContactPhone = "1800 9988 (Nhánh 028)"
+            },
+            new()
+            {
+                ShopName = "Điểm Giao Dịch Cầu Giấy — Hà Nội",
+                CityName = "Hà Nội",
+                CityCode = "024",
+                Address = "29 Liễu Giai / Cầu Giấy, TP. Hà Nội",
+                ContactPhone = "1800 9988 (Nhánh 024)"
+            },
+            new()
+            {
+                ShopName = "Điểm Giao Dịch Hải Châu — Miền Trung",
+                CityName = "Đà Nẵng",
+                CityCode = "023",
+                Address = "74 Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng",
+                ContactPhone = "1800 9988 (Nhánh 023)"
+            },
+            new()
+            {
+                ShopName = "Điểm Giao Dịch Ninh Kiều — Đồng Bằng Sông Cửu Long",
+                CityName = "Cần Thơ",
+                CityCode = "029",
+                Address = "209 Đường 30 Tháng 4, Quận Ninh Kiều, TP. Cần Thơ",
+                ContactPhone = "1800 9988 (Nhánh 029)"
+            }
+        };
+        db.RetailShops.AddRange(shops);
+        db.SaveChanges();
+        EnsureAllVietnamProvinceShops(db);
+
+        // 2. Nhân sự 4 bộ phận + Khách hàng mẫu (băm mật khẩu PBKDF2)
+        var employees = new List<Employee>
+        {
+            new()
+            {
+                EmployeeCode = "NX-ADM-001",
+                FullName = "Hoàng Minh Quân",
+                Username = "admin",
+                Password = PasswordSecurity.HashPassword("123"),
+                Role = UserRole.Admin,
+                Phone = "0901888999",
+                RetailShopId = shops[0].Id
+            },
+            new()
+            {
+                EmployeeCode = "NX-RET-002",
+                FullName = "Đặng Ngọc Bảo Trâm",
+                Username = "vpgd",
+                Password = PasswordSecurity.HashPassword("123"),
+                Role = UserRole.RetailEmployee,
+                Phone = "0902666777",
+                RetailShopId = shops[0].Id
+            },
+            new()
+            {
+                EmployeeCode = "NX-TEC-003",
+                FullName = "Trần Quốc Khánh",
+                Username = "kythuat",
+                Password = PasswordSecurity.HashPassword("123"),
+                Role = UserRole.Technical,
+                Phone = "0903444555",
+                RetailShopId = shops[0].Id
+            },
+            new()
+            {
+                EmployeeCode = "NX-ACC-004",
+                FullName = "Vũ Phương Linh",
+                Username = "ketoan",
+                Password = PasswordSecurity.HashPassword("123"),
+                Role = UserRole.Accounts,
+                Phone = "0904222333",
+                RetailShopId = shops[0].Id
+            },
+            new()
+            {
+                EmployeeCode = "KH-0001",
+                FullName = "Nguyễn Hoàng Nam (Khách Hàng)",
+                Username = "0909123456",
+                Password = PasswordSecurity.HashPassword("123"),
+                Role = UserRole.Customer,
+                Phone = "0909123456",
+                RetailShopId = shops[0].Id
+            }
+        };
+        db.Employees.AddRange(employees);
+
+        // 3. Nhà cung cấp & Thiết bị mạng (VNĐ)
+        var vendors = new List<Vendor>
+        {
+            new()
+            {
+                VendorName = "Nokia & Alcatel-Lucent Việt Nam",
+                ContactPerson = "Ông Hoàng Việt",
+                Phone = "028-3822-9900",
+                Address = "Khu Công Nghệ Cao TP. Thủ Đức, TP.HCM"
+            },
+            new()
+            {
+                VendorName = "Công Ty Thiết Bị Mạng Cisco & TP-Link",
+                ContactPerson = "Bà Trần Thanh Lan",
+                Phone = "024-3936-5500",
+                Address = "Tòa nhà Keangnam, Phạm Hùng, Hà Nội"
+            }
+        };
+        db.Vendors.AddRange(vendors);
+        db.SaveChanges();
+
+        var equipments = new List<Equipment>
+        {
+            new()
+            {
+                EquipmentName = "Bộ Phát Wi-Fi Cáp Quang NEXUS 2 Băng Tần",
+                Category = "Modem",
+                StockQuantity = 48,
+                UnitPrice = 450000m,
+                VendorId = vendors[0].Id
+            },
+            new()
+            {
+                EquipmentName = "Router Chuyên Dụng Cửa Hàng & Doanh Nghiệp",
+                Category = "Router",
+                StockQuantity = 32,
+                UnitPrice = 850000m,
+                VendorId = vendors[1].Id
+            },
+            new()
+            {
+                EquipmentName = "Bộ Modem Kết Nối Qua Đường Dây Điện Thoại (Dial-Up)",
+                Category = "Modem",
+                StockQuantity = 25,
+                UnitPrice = 250000m,
+                VendorId = vendors[1].Id
+            },
+            new()
+            {
+                EquipmentName = "Máy Điện Thoại Bàn Cố Định NEXUS Voice",
+                Category = "Modem",
+                StockQuantity = 40,
+                UnitPrice = 220000m,
+                VendorId = vendors[0].Id
+            }
+        };
+        db.Equipments.AddRange(equipments);
+
+        // 4. Danh mục Gói cước tính bằng VNĐ (giữ chuẩn tỷ lệ số học trong đề bài x 1.000 VNĐ)
+        var plans = new List<ServicePlan>
+        {
+            // --- BROADBAND CONNECTION (Tiền cọc: 500.000 ₫) ---
+            new()
+            {
+                PlanName = "Cáp Quang Theo Giờ 30H (Cơ Bản)",
+                ConnectionType = ConnectionType.Broadband,
+                SubCategory = "Tính Theo Giờ",
+                Validity = "1 Tháng",
+                BaseCharge = 175000m,
+                SecurityDeposit = 500000m,
+                CallChargeDetails = "30 giờ sử dụng Internet cáp quang tốc độ cao — Hạn dùng 1 tháng."
+            },
+            new()
+            {
+                PlanName = "Cáp Quang Theo Giờ 60H (Tiết Kiệm)",
+                ConnectionType = ConnectionType.Broadband,
+                SubCategory = "Tính Theo Giờ",
+                Validity = "6 Tháng",
+                BaseCharge = 315000m,
+                SecurityDeposit = 500000m,
+                CallChargeDetails = "60 giờ sử dụng Internet cáp quang tốc độ cao — Hạn dùng 6 tháng."
+            },
+            new()
+            {
+                PlanName = "Cáp Quang Gia Đình 64Kbps — Gói Tháng",
+                ConnectionType = ConnectionType.Broadband,
+                SubCategory = "Trọn Gói Không Giới Hạn",
+                Validity = "1 Tháng",
+                BaseCharge = 225000m,
+                SecurityDeposit = 500000m,
+                CallChargeDetails = "Dùng thoải mái cả tháng không giới hạn dung lượng — Xem Tivi, học tập, đọc báo."
+            },
+            new()
+            {
+                PlanName = "Cáp Quang Gia Đình 64Kbps — Gói Quý (3 Tháng)",
+                ConnectionType = ConnectionType.Broadband,
+                SubCategory = "Trọn Gói Không Giới Hạn",
+                Validity = "3 Tháng (Quý)",
+                BaseCharge = 400000m,
+                SecurityDeposit = 500000m,
+                CallChargeDetails = "Trọn gói 3 tháng không giới hạn dung lượng, tiết kiệm hơn đóng từng tháng."
+            },
+            new()
+            {
+                PlanName = "Cáp Quang Tốc Độ Cao 128Kbps — Gói Tháng",
+                ConnectionType = ConnectionType.Broadband,
+                SubCategory = "Tốc Độ Cao 128Kbps",
+                Validity = "1 Tháng",
+                BaseCharge = 350000m,
+                SecurityDeposit = 500000m,
+                CallChargeDetails = "Đường truyền mạnh mẽ cho gia đình nhiều thiết bị, cửa hàng buôn bán & công ty."
+            },
+            new()
+            {
+                PlanName = "Cáp Quang Tốc Độ Cao 128Kbps — Gói Quý (3 Tháng)",
+                ConnectionType = ConnectionType.Broadband,
+                SubCategory = "Tốc Độ Cao 128Kbps",
+                Validity = "3 Tháng (Quý)",
+                BaseCharge = 445000m,
+                SecurityDeposit = 500000m,
+                CallChargeDetails = "Đường truyền tốc độ cao 128Kbps không giới hạn — Đóng theo Quý siêu tiết kiệm."
+            },
+
+            // --- DIAL-UP CONNECTION (Tiền cọc: 325.000 ₫) ---
+            new()
+            {
+                PlanName = "Internet Qua Đường Điện Thoại 10 Giờ",
+                ConnectionType = ConnectionType.DialUp,
+                SubCategory = "Tính Theo Giờ",
+                Validity = "1 Tháng",
+                BaseCharge = 50000m,
+                SecurityDeposit = 325000m,
+                CallChargeDetails = "10 giờ lên mạng trong 1 tháng. Cực kỳ tiết kiệm cho hộ gia đình ở nông thôn."
+            },
+            new()
+            {
+                PlanName = "Internet Qua Đường Điện Thoại 30 Giờ",
+                ConnectionType = ConnectionType.DialUp,
+                SubCategory = "Tính Theo Giờ",
+                Validity = "3 Tháng (Quý)",
+                BaseCharge = 130000m,
+                SecurityDeposit = 325000m,
+                CallChargeDetails = "30 giờ lên mạng trong 3 tháng trên đường dây điện thoại bàn có sẵn."
+            },
+            new()
+            {
+                PlanName = "Internet Qua Đường Điện Thoại 60 Giờ",
+                ConnectionType = ConnectionType.DialUp,
+                SubCategory = "Tính Theo Giờ",
+                Validity = "6 Tháng",
+                BaseCharge = 260000m,
+                SecurityDeposit = 325000m,
+                CallChargeDetails = "60 giờ lên mạng trong 6 tháng, chi phí duy trì thấp."
+            },
+            new()
+            {
+                PlanName = "Internet Điện Thoại Trọn Gói 28Kbps — Tháng",
+                ConnectionType = ConnectionType.DialUp,
+                SubCategory = "Trọn Gói 28Kbps",
+                Validity = "1 Tháng",
+                BaseCharge = 75000m,
+                SecurityDeposit = 325000m,
+                CallChargeDetails = "Dùng không giới hạn thời gian cả tháng chỉ 75.000 ₫ (Gói Quý: 150.000 ₫)."
+            },
+            new()
+            {
+                PlanName = "Internet Điện Thoại Trọn Gói 56Kbps — Tháng",
+                ConnectionType = ConnectionType.DialUp,
+                SubCategory = "Trọn Gói 56Kbps",
+                Validity = "1 Tháng",
+                BaseCharge = 100000m,
+                SecurityDeposit = 325000m,
+                CallChargeDetails = "Tốc độ 56Kbps không giới hạn thời gian cả tháng (Gói Quý: 180.000 ₫)."
+            },
+
+            // --- LANDLINE CONNECTION (Tiền cọc: 250.000 ₫) ---
+            new()
+            {
+                PlanName = "Điện Thoại Bàn Nội Hạt — Gói Cả Năm",
+                ConnectionType = ConnectionType.Landline,
+                SubCategory = "Gọi Nội Hạt (Local)",
+                Validity = "1 Năm",
+                BaseCharge = 75000m,
+                SecurityDeposit = 250000m,
+                CallChargeDetails = "Thuê bao trọn gói 1 năm chỉ 75.000 ₫ + Cước gọi nội hạt: 550 ₫/phút."
+            },
+            new()
+            {
+                PlanName = "Điện Thoại Bàn Nội Hạt — Gói Tháng",
+                ConnectionType = ConnectionType.Landline,
+                SubCategory = "Gọi Nội Hạt (Local)",
+                Validity = "1 Tháng",
+                BaseCharge = 35000m,
+                SecurityDeposit = 250000m,
+                CallChargeDetails = "Thuê bao hàng tháng 35.000 ₫ + Cước gọi nội hạt: 750 ₫/phút."
+            },
+            new()
+            {
+                PlanName = "Điện Thoại Bàn Liên Tỉnh (STD) — Gói Tháng",
+                ConnectionType = ConnectionType.Landline,
+                SubCategory = "Gọi Liên Tỉnh (STD)",
+                Validity = "1 Tháng",
+                BaseCharge = 125000m,
+                SecurityDeposit = 250000m,
+                CallChargeDetails = "Nội hạt: 700 ₫/phút • Liên tỉnh: 2.250 ₫/phút • Nhắn tin di động: 1.000 ₫/phút."
+            },
+            new()
+            {
+                PlanName = "Điện Thoại Bàn Liên Tỉnh (STD) — Gói 6 Tháng",
+                ConnectionType = ConnectionType.Landline,
+                SubCategory = "Gọi Liên Tỉnh (STD)",
+                Validity = "6 Tháng",
+                BaseCharge = 420000m,
+                SecurityDeposit = 250000m,
+                CallChargeDetails = "Nội hạt: 600 ₫/phút • Liên tỉnh: 2.000 ₫/phút • Nhắn tin di động: 1.150 ₫/phút."
+            }
+        };
+        db.ServicePlans.AddRange(plans);
+        db.SaveChanges();
+
+        // 5. Dữ liệu Đơn hàng & Hợp đồng mẫu
+        var order1 = new ServiceOrder
+        {
+            OrderCode = "B0000000001",
+            CustomerName = "Hợp Tác Xã Nông Nghiệp & Dịch Vụ Hòa Tiến (14 Hộ)",
+            Phone = "0909123456",
+            Email = "htxhoatien@nexusmail.vn",
+            InstallationAddress = "Cụm Dân Cư Thôn 3, Xã Hòa Tiến / Quận 1",
+            AddressProofNumber = "GPKD-0316889900",
+            NumberOfConnections = 14,
+            HasExistingLandline = true,
+            ServicePlanId = plans[4].Id,
+            RetailShopId = shops[0].Id,
+            Status = OrderStatus.Connected,
+            TechnicalNote = "Khoảng cách cáp 95m tới hộp cáp trung tâm. Đã kéo dây và lắp Wi-Fi cho 14 hộ.",
+            OrderDate = DateTime.Now.AddDays(-10)
         };
 
-        _db.ServicePlans.Add(plan);
-        await _db.SaveChangesAsync();
+        var order2 = new ServiceOrder
+        {
+            OrderCode = "D0000000002",
+            CustomerName = "Chú Lê Minh Khôi",
+            Phone = "0918888999",
+            Email = "khoi.le@nexusmail.vn",
+            InstallationAddress = "Số 25 Đường Duy Tân, Quận Cầu Giấy, Hà Nội",
+            AddressProofNumber = "CCCD-001095001234",
+            NumberOfConnections = 1,
+            HasExistingLandline = true,
+            ServicePlanId = plans[10].Id,
+            RetailShopId = shops[1].Id,
+            Status = OrderStatus.Feasible,
+            TechnicalNote = "Nhà chú Khôi đã có sẵn đường dây điện thoại bàn, tín hiệu tốt, sẵn sàng lắp Modem.",
+            OrderDate = DateTime.Now.AddDays(-3)
+        };
 
-        TempData["Success"] = $"Đã niêm yết gói cước mới: {plan.PlanName} ({NexusBusinessRules.FormatVnd(plan.BaseCharge)} • Cọc {NexusBusinessRules.FormatVnd(plan.SecurityDeposit)})";
-        return RedirectToAction(nameof(Index), new { tab = "admin" });
+        var order3 = new ServiceOrder
+        {
+            OrderCode = "T0000000003",
+            CustomerName = "Cô Phạm Thị Thu Thảo",
+            Phone = "0987654321",
+            Email = "thuthao.dn@nexusmail.vn",
+            InstallationAddress = "102 Nguyễn Văn Linh, Quận Hải Châu, Đà Nẵng",
+            AddressProofNumber = "CCCD-048198005678",
+            NumberOfConnections = 1,
+            HasExistingLandline = false,
+            ServicePlanId = plans[13].Id,
+            RetailShopId = shops[2].Id,
+            Status = OrderStatus.PendingFeasibility,
+            TechnicalNote = "Đang chờ kỹ thuật viên địa phương tới nhà kiểm tra khoảng cách kéo dây.",
+            OrderDate = DateTime.Now.AddDays(-1)
+        };
+
+        db.ServiceOrders.AddRange(order1, order2, order3);
+        db.SaveChanges();
+
+        var account1 = new ConnectionAccount
+        {
+            AccountCode = NexusBusinessRules.GenerateAccountCode(ConnectionType.Broadband, "028", 1),
+            CustomerPin = NexusBusinessRules.GenerateCustomerPin(1),
+            ServiceOrderId = order1.Id,
+            EquipmentId = equipments[0].Id,
+            Status = ConnectionStatus.Active,
+            ActivatedDate = DateTime.Now.AddDays(-8),
+            DiscountPercent = NexusBusinessRules.CalculateBulkDiscountPercent(order1.NumberOfConnections)
+        };
+        db.ConnectionAccounts.Add(account1);
+        db.SaveChanges();
+
+        account1.ServiceOrder = order1;
+        order1.ServicePlan = plans[4];
+
+        var sampleBill = NexusBusinessRules.CalculateBill(
+            account1,
+            billingMonth: DateTime.Now.ToString("MM/yyyy"),
+            includeSecurityDeposit: true,
+            usageOrCallCharges: 0m,
+            equipmentReplacementCharge: 0m);
+        sampleBill.BillNumber = "NX-INV-2611-001";
+        db.Bills.Add(sampleBill);
+
+        db.CustomerFeedbacks.AddRange(
+            new CustomerFeedback
+            {
+                CustomerName = "Bác Nguyễn Văn Hòa (Hợp Tác Xã Hòa Tiến)",
+                PhoneOrAccountCode = "B028000000000001",
+                Subject = "Bà con trong thôn rủ nhau lắp chung 14 hộ được giảm hẳn 25%",
+                Content = "Chú kỹ thuật viên nhiệt tình, kéo dây gọn gàng. Cả xóm gom lại đăng ký 14 đường truyền nên được giảm 25% cả tiền cước lẫn tiền đặt cọc.",
+                Rating = 5,
+                CreatedAt = DateTime.Now.AddDays(-2)
+            },
+            new CustomerFeedback
+            {
+                CustomerName = "Anh Nguyễn Hải Đăng (Cửa hàng tạp hóa Quận 1)",
+                PhoneOrAccountCode = "0909888777",
+                Subject = "Giao diện chữ to rõ ràng, tính tiền VNĐ rất dễ nhìn",
+                Content = "Bố mẹ mình ở quê vào xem bảng giá bằng tiền Việt và bấm nút tính thử tiền rất dễ hiểu, không cần nhờ con cái giải thích.",
+                Rating = 5,
+                CreatedAt = DateTime.Now.AddDays(-1)
+            }
+        );
+
+        db.SaveChanges();
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateRetailShop(string shopName, string cityName, string cityCode, string address, string contactPhone)
+    /// <summary>
+    /// Tự động đồng bộ danh sách Điểm giao dịch (RetailShops) theo đúng 34 Tỉnh / Thành phố Việt Nam mới sau sáp nhập (mô hình 2 cấp Tỉnh/Thành -> Xã/Phường)
+    /// </summary>
+    private static void EnsureAllVietnamProvinceShops(NexusDbContext db)
     {
-        string normalizedCode = (cityCode ?? "028").Trim().PadLeft(3, '0');
-        if (normalizedCode.Length > 3) normalizedCode = normalizedCode.Substring(0, 3);
-
-        _db.RetailShops.Add(new RetailShop
+        var merged34Provinces = new (string CityName, string CityCode, string Address)[]
         {
-            ShopName = shopName.Trim(),
-            CityName = cityName.Trim(),
-            CityCode = normalizedCode,
-            Address = address?.Trim() ?? string.Empty,
-            ContactPhone = contactPhone?.Trim() ?? "1800 9988"
-        });
-        await _db.SaveChangesAsync();
+            ("TP. Hà Nội", "024", "29 Liễu Giai, Phường Ba Đình, TP. Hà Nội"),
+            ("TP. Hồ Chí Minh", "028", "33 Lê Duẩn, Phường Sài Gòn, TP. Hồ Chí Minh (TP.HCM - Bình Dương - Vũng Tàu)"),
+            ("TP. Hải Phòng", "022", "18 Lạch Tray, Phường Ngô Quyền, TP. Hải Phòng (Hải Phòng - Hải Dương)"),
+            ("TP. Đà Nẵng", "023", "74 Bạch Đằng, Phường Hải Châu, TP. Đà Nẵng (Đà Nẵng - Quảng Nam)"),
+            ("TP. Huế", "054", "Trung tâm Phường Thuận Hóa, TP. Huế"),
+            ("TP. Cần Thơ", "029", "209 Đường 30/4, Phường Ninh Kiều, TP. Cần Thơ (Cần Thơ - Sóc Trăng - Hậu Giang)"),
+            ("Tỉnh Tuyên Quang", "027", "Phường Minh Xuân, Tỉnh Tuyên Quang (Tuyên Quang - Hà Giang)"),
+            ("Tỉnh Lào Cai", "020", "Phường Yên Bái / Lào Cai, Tỉnh Lào Cai (Lào Cai - Yên Bái)"),
+            ("Tỉnh Thái Nguyên", "028", "Phường Trưng Vương, Tỉnh Thái Nguyên (Thái Nguyên - Bắc Kạn)"),
+            ("Tỉnh Phú Thọ", "021", "Phường Gia Cẩm, Tỉnh Phú Thọ (Phú Thọ - Vĩnh Phúc - Hòa Bình)"),
+            ("Tỉnh Bắc Ninh", "022", "Phường Bắc Giang / Suối Hoa, Tỉnh Bắc Ninh (Bắc Ninh - Bắc Giang)"),
+            ("Tỉnh Hưng Yên", "032", "Phường Hiến Nam, Tỉnh Hưng Yên (Hưng Yên - Thái Bình)"),
+            ("Tỉnh Ninh Bình", "030", "Phường Hoa Lư, Tỉnh Ninh Bình (Ninh Bình - Hà Nam - Nam Định)"),
+            ("Tỉnh Quảng Ninh", "033", "Phường Hạ Long, Tỉnh Quảng Ninh"),
+            ("Tỉnh Lạng Sơn", "025", "Phường Đông Kinh, Tỉnh Lạng Sơn"),
+            ("Tỉnh Cao Bằng", "026", "Phường Hợp Giang, Tỉnh Cao Bằng"),
+            ("Tỉnh Điện Biên", "023", "Phường Điện Biên Phủ, Tỉnh Điện Biên"),
+            ("Tỉnh Lai Châu", "023", "Phường Tân Phong, Tỉnh Lai Châu"),
+            ("Tỉnh Sơn La", "022", "Phường Tô Hiệu, Tỉnh Sơn La"),
+            ("Tỉnh Thanh Hóa", "037", "Phường Hạc Thành, Tỉnh Thanh Hóa"),
+            ("Tỉnh Nghệ An", "038", "Phường Trường Thi, Tỉnh Nghệ An"),
+            ("Tỉnh Hà Tĩnh", "039", "Phường Thành Sen, Tỉnh Hà Tĩnh"),
+            ("Tỉnh Quảng Trị", "052", "Phường Đồng Hới, Tỉnh Quảng Trị (Quảng Bình - Quảng Trị)"),
+            ("Tỉnh Quảng Ngãi", "055", "Phường Cẩm Thành, Tỉnh Quảng Ngãi (Quảng Ngãi - Kon Tum)"),
+            ("Tỉnh Gia Lai", "056", "Phường Quy Nhơn / Pleiku, Tỉnh Gia Lai (Gia Lai - Bình Định)"),
+            ("Tỉnh Khánh Hòa", "058", "Phường Nha Trang, Tỉnh Khánh Hòa (Khánh Hòa - Ninh Thuận)"),
+            ("Tỉnh Lâm Đồng", "063", "Phường Xuân Hương - Đà Lạt, Tỉnh Lâm Đồng (Lâm Đồng - Đắk Nông - Bình Thuận)"),
+            ("Tỉnh Đắk Lắk", "050", "Phường Buôn Ma Thuột, Tỉnh Đắk Lắk (Đắk Lắk - Phú Yên)"),
+            ("Tỉnh Đồng Nai", "061", "Phường Biên Hòa, Tỉnh Đồng Nai (Đồng Nai - Bình Phước)"),
+            ("Tỉnh Tây Ninh", "072", "Phường Long An / Tây Ninh, Tỉnh Tây Ninh (Tây Ninh - Long An)"),
+            ("Tỉnh Vĩnh Long", "070", "Phường Long Châu, Tỉnh Vĩnh Long (Vĩnh Long - Bến Tre - Trà Vinh)"),
+            ("Tỉnh Đồng Tháp", "067", "Phường Mỹ Tho / Cao Lãnh, Tỉnh Đồng Tháp (Đồng Tháp - Tiền Giang)"),
+            ("Tỉnh Cà Mau", "078", "Phường Tân Thành, Tỉnh Cà Mau (Cà Mau - Bạc Liêu)"),
+            ("Tỉnh An Giang", "077", "Phường Rạch Giá / Long Xuyên, Tỉnh An Giang (An Giang - Kiên Giang)")
+        };
 
-        TempData["Success"] = $"Đã khai trương điểm giao dịch {shopName} (Mã vùng: {normalizedCode}).";
-        return RedirectToAction(nameof(Index), new { tab = "admin" });
-    }
+        var validNames = merged34Provinces.Select(p => p.CityName).ToHashSet();
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RestockEquipment(int equipmentId, int addQuantity)
-    {
-        var eq = await _db.Equipments.FindAsync(equipmentId);
-        if (eq != null && addQuantity > 0)
+        // Cập nhật 4 điểm giao dịch gốc sang chuẩn tên 34 Tỉnh/Thành mới sáp nhập
+        var allExisting = db.RetailShops.ToList();
+        foreach (var s in allExisting)
         {
-            eq.StockQuantity += addQuantity;
-            await _db.SaveChangesAsync();
-            TempData["Success"] = $"Đã bổ sung +{addQuantity} thiết bị '{eq.EquipmentName}'. Tồn kho hiện tại: {eq.StockQuantity}.";
+            if (s.CityName == "Hà Nội") s.CityName = "TP. Hà Nội";
+            if (s.CityName == "Đà Nẵng") s.CityName = "TP. Đà Nẵng";
+            if (s.CityName == "Cần Thơ") s.CityName = "TP. Cần Thơ";
         }
-        return RedirectToAction(nameof(Index), new { tab = "admin" });
+        db.SaveChanges();
+
+        // Xóa các tỉnh cũ đã sáp nhập mà chưa phát sinh đơn hàng/nhân viên để danh sách đúng chuẩn 34 Tỉnh/Thành mới
+        var usedShopIds = db.ServiceOrders.Select(o => o.RetailShopId)
+            .Union(db.Employees.Where(e => e.RetailShopId != null).Select(e => e.RetailShopId!.Value))
+            .ToHashSet();
+
+        var obsoleteShops = db.RetailShops
+            .Where(s => !validNames.Contains(s.CityName) && !usedShopIds.Contains(s.Id))
+            .ToList();
+        if (obsoleteShops.Any())
+        {
+            db.RetailShops.RemoveRange(obsoleteShops);
+            db.SaveChanges();
+        }
+
+        // Cập nhật tên ShopName chuẩn và thêm đủ 34 Tỉnh/Thành mới sau sáp nhập
+        var currentShops = db.RetailShops.ToList();
+        foreach (var p in merged34Provinces)
+        {
+            var found = currentShops.FirstOrDefault(s => s.CityName.Equals(p.CityName, StringComparison.OrdinalIgnoreCase));
+            if (found != null)
+            {
+                found.ShopName = $"NEXUS Retail Outlet — {p.CityName}";
+                found.Address = p.Address;
+                found.CityCode = p.CityCode;
+                found.ContactPhone = $"1800 9988 ({p.CityCode})";
+            }
+            else
+            {
+                db.RetailShops.Add(new RetailShop
+                {
+                    CityName = p.CityName,
+                    CityCode = p.CityCode,
+                    ShopName = $"NEXUS Retail Outlet — {p.CityName}",
+                    Address = p.Address,
+                    ContactPhone = $"1800 9988 ({p.CityCode})"
+                });
+            }
+        }
+        db.SaveChanges();
     }
 }
 
@@ -1491,16 +2490,16 @@ BEGIN
 END
 GO
 
--- 2. Bảng Nhân sự 4 khối vận hành (Employees)
+-- 2. Bảng Nhân sự 4 khối vận hành & Khách hàng (Employees)
 IF OBJECT_ID('dbo.Employees', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Employees (
         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        EmployeeCode NVARCHAR(50) NOT NULL,
+        EmployeeCode NVARCHAR(50) NOT NULL UNIQUE,
         FullName NVARCHAR(100) NOT NULL,
-        Username NVARCHAR(50) NOT NULL,
-        Password NVARCHAR(100) NOT NULL,
-        Role INT NOT NULL, -- 0: Admin, 1: RetailEmployee, 2: Technical, 3: Accounts
+        Username NVARCHAR(50) NOT NULL UNIQUE,
+        Password NVARCHAR(255) NOT NULL,
+        Role INT NOT NULL, -- 0: Admin, 1: RetailEmployee, 2: Technical, 3: Accounts, 4: Customer
         Phone NVARCHAR(20) NOT NULL,
         RetailShopId INT NULL,
         CONSTRAINT FK_Employees_RetailShops_RetailShopId
@@ -1570,13 +2569,13 @@ BEGIN
         HasExistingLandline BIT NOT NULL DEFAULT 0,
         ServicePlanId INT NOT NULL,
         RetailShopId INT NOT NULL,
-        Status INT NOT NULL DEFAULT 0, -- 0: PendingFeasibility, 1: Feasible, 2: NotFeasible, 3: Connected
+        Status INT NOT NULL DEFAULT 0, -- 0: PendingFeasibility, 1: Feasible, 2: NotFeasible, 3: Connected, 4: AwaitingStaffConfirmation
         TechnicalNote NVARCHAR(300) NOT NULL,
         OrderDate DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
         CONSTRAINT FK_ServiceOrders_ServicePlans_ServicePlanId
-            FOREIGN KEY (ServicePlanId) REFERENCES dbo.ServicePlans(Id) ON DELETE CASCADE,
+            FOREIGN KEY (ServicePlanId) REFERENCES dbo.ServicePlans(Id) ON DELETE NO ACTION,
         CONSTRAINT FK_ServiceOrders_RetailShops_RetailShopId
-            FOREIGN KEY (RetailShopId) REFERENCES dbo.RetailShops(Id) ON DELETE CASCADE
+            FOREIGN KEY (RetailShopId) REFERENCES dbo.RetailShops(Id) ON DELETE NO ACTION
     );
 END
 GO
@@ -1606,7 +2605,7 @@ IF OBJECT_ID('dbo.Bills', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Bills (
         Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        BillNumber NVARCHAR(30) NOT NULL,
+        BillNumber NVARCHAR(30) NOT NULL UNIQUE,
         ConnectionAccountId INT NOT NULL,
         BillingMonth NVARCHAR(30) NOT NULL,
         PlanRentalAmount DECIMAL(18,2) NOT NULL,
@@ -1648,10 +2647,10 @@ GO
 IF NOT EXISTS (SELECT 1 FROM dbo.RetailShops)
 BEGIN
     INSERT INTO dbo.RetailShops (ShopName, CityName, CityCode, Address, ContactPhone) VALUES
-    (N'NEXUS Flagship Hub — Sài Gòn Center', N'TP. Hồ Chí Minh', N'028', N'Tòa nhà Deutsches Haus, 33 Lê Duẩn, Quận 1, TP.HCM', N'1800 9988 (Ext 028)'),
-    (N'NEXUS Digital Lounge — Cầu Giấy', N'Hà Nội', N'024', N'Tầng 1 Capital Place, 29 Liễu Giai, Ba Đình, Hà Nội', N'1800 9988 (Ext 024)'),
-    (N'NEXUS Experience Store — Sông Hàn', N'Đà Nẵng', N'023', N'74 Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng', N'1800 9988 (Ext 023)'),
-    (N'NEXUS Mekong Hub — Ninh Kiều', N'Cần Thơ', N'029', N'209 Đường 30 Tháng 4, Quận Ninh Kiều, TP. Cần Thơ', N'1800 9988 (Ext 029)');
+    (N'NEXUS Retail Outlet — TP. Hồ Chí Minh', N'TP. Hồ Chí Minh', N'028', N'33 Lê Duẩn, Phường Sài Gòn, TP. Hồ Chí Minh', N'1800 9988 (028)'),
+    (N'NEXUS Retail Outlet — TP. Hà Nội', N'TP. Hà Nội', N'024', N'29 Liễu Giai, Phường Ba Đình, TP. Hà Nội', N'1800 9988 (024)'),
+    (N'NEXUS Retail Outlet — TP. Đà Nẵng', N'TP. Đà Nẵng', N'023', N'74 Bạch Đằng, Phường Hải Châu, TP. Đà Nẵng', N'1800 9988 (023)'),
+    (N'NEXUS Retail Outlet — TP. Cần Thơ', N'TP. Cần Thơ', N'029', N'209 Đường 30 Tháng 4, Phường Ninh Kiều, TP. Cần Thơ', N'1800 9988 (029)');
 
     INSERT INTO dbo.Employees (EmployeeCode, FullName, Username, Password, Role, Phone, RetailShopId) VALUES
     (N'NX-ADM-001', N'Hoàng Minh Quân', N'admin', N'123', 0, N'0901888999', 1),
@@ -1800,7 +2799,7 @@ public class Employee
     [Required, StringLength(50)]
     public string Username { get; set; } = string.Empty;
 
-    [Required, StringLength(100)]
+    [Required, StringLength(255)]
     public string Password { get; set; } = string.Empty;
 
     public UserRole Role { get; set; }
@@ -2340,7 +3339,7 @@ public static class NexusBusinessRules
 
         return new Bill
         {
-            BillNumber = $"NX-INV-{DateTime.Now:yyMM}-{Random.Shared.Next(100, 999)}",
+            BillNumber = string.Empty,
             ConnectionAccountId = account.Id,
             BillingMonth = billingMonth,
             PlanRentalAmount = rental,
@@ -2354,6 +3353,85 @@ public static class NexusBusinessRules
             GeneratedDate = DateTime.Now,
             DueDate = DateTime.Now.AddDays(15)
         };
+    }
+}
+
+
+===== D:\EProject\Services\PasswordSecurity.cs =====
+
+using System.Security.Cryptography;
+
+namespace NexusFpt.Services;
+
+/// <summary>
+/// Secure password hashing and verification helper using PBKDF2-HMAC-SHA256.
+/// </summary>
+public static class PasswordSecurity
+{
+    private const string Prefix = "PBKDF2";
+    private const int Iterations = 100_000;
+    private const int SaltSize = 16;
+    private const int KeySize = 32;
+
+    public static string HashPassword(string plainPassword)
+    {
+        if (string.IsNullOrEmpty(plainPassword))
+        {
+            throw new ArgumentException("Password cannot be empty.", nameof(plainPassword));
+        }
+
+        byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
+        byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
+            plainPassword,
+            salt,
+            Iterations,
+            HashAlgorithmName.SHA256,
+            KeySize);
+
+        return $"{Prefix}${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
+    }
+
+    public static bool IsHashed(string? storedPassword)
+    {
+        return !string.IsNullOrEmpty(storedPassword)
+            && storedPassword.StartsWith($"{Prefix}$", StringComparison.Ordinal);
+    }
+
+    public static bool VerifyPassword(string? storedPassword, string? providedPassword)
+    {
+        if (string.IsNullOrEmpty(storedPassword) || string.IsNullOrEmpty(providedPassword))
+        {
+            return false;
+        }
+
+        if (!IsHashed(storedPassword))
+        {
+            return string.Equals(storedPassword, providedPassword, StringComparison.Ordinal);
+        }
+
+        string[] parts = storedPassword.Split('$');
+        if (parts.Length != 4 || !int.TryParse(parts[1], out int iterations) || iterations <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            byte[] salt = Convert.FromBase64String(parts[2]);
+            byte[] expectedHash = Convert.FromBase64String(parts[3]);
+            byte[] actualHash = Rfc2898DeriveBytes.Pbkdf2(
+                providedPassword,
+                salt,
+                iterations,
+                HashAlgorithmName.SHA256,
+                expectedHash.Length);
+
+            return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 }
 
@@ -2398,7 +3476,7 @@ public static class NexusBusinessRules
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-bold">Password *</label>
-                        <input type="text" name="password" class="form-control" value="123" required />
+                        <input type="password" name="password" class="form-control" placeholder="Enter initial password..." required />
                     </div>
                 </div>
                 <div class="mb-3">
@@ -2460,28 +3538,33 @@ public static class NexusBusinessRules
                                     <div class="fw-bold text-dark">@emp.FullName</div>
                                     <div class="text-muted">@emp.Phone</div>
                                 </td>
-                                <td style="min-width: 280px;">
+                                <td style="min-width: 310px;">
                                     <form asp-action="UpdateEmployeeRole" method="post" class="d-flex gap-1 align-items-center">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@emp.Id" />
-                                        <select name="role" class="form-select form-select-sm fw-bold" @(emp.Username == "admin" ? "disabled" : "")>
-                                            <option value="RetailEmployee" selected="@(emp.Role == NexusFpt.Models.UserRole.RetailEmployee)">1. Retail Store Staff</option>
-                                            <option value="Technical" selected="@(emp.Role == NexusFpt.Models.UserRole.Technical)">2. Technical Staff</option>
-                                            <option value="Accounts" selected="@(emp.Role == NexusFpt.Models.UserRole.Accounts)">3. Accounts Dept</option>
-                                            <option value="Admin" selected="@(emp.Role == NexusFpt.Models.UserRole.Admin)">4. System Admin</option>
-                                        </select>
-                                        <input type="text" name="password" value="@emp.Password" class="form-control form-control-sm font-monospace" style="width: 75px;" title="Password" />
-                                        @if (emp.Username != "admin")
+                                        @if (emp.Username == "admin")
                                         {
-                                            <button type="submit" class="btn btn-sm btn-nx-glass">Save</button>
+                                            <input type="hidden" name="role" value="Admin" />
+                                            <span class="badge bg-danger px-2 py-2 text-nowrap">System Admin</span>
                                         }
+                                        else
+                                        {
+                                            <select name="role" class="form-select form-select-sm fw-bold">
+                                                <option value="RetailEmployee" selected="@(emp.Role == NexusFpt.Models.UserRole.RetailEmployee)">1. Retail Store Staff</option>
+                                                <option value="Technical" selected="@(emp.Role == NexusFpt.Models.UserRole.Technical)">2. Technical Staff</option>
+                                                <option value="Accounts" selected="@(emp.Role == NexusFpt.Models.UserRole.Accounts)">3. Accounts Dept</option>
+                                                <option value="Admin" selected="@(emp.Role == NexusFpt.Models.UserRole.Admin)">4. System Admin</option>
+                                            </select>
+                                        }
+                                        <input type="password" name="password" value="" class="form-control form-control-sm" style="width: 110px;" placeholder="New pass..." title="Leave blank to keep current password" />
+                                        <button type="submit" class="btn btn-sm btn-nx-glass">Save</button>
                                     </form>
                                 </td>
                                 <td>[@emp.RetailShop?.CityCode] @emp.RetailShop?.ShopName</td>
                                 <td>
                                     @if (emp.Username != "admin")
                                     {
-                                        <form asp-action="DeleteEmployee" method="post">
+                                        <form asp-action="DeleteEmployee" method="post" onsubmit="return confirm('Are you sure you want to remove staff account @emp.FullName?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@emp.Id" />
                                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Revoke Account">
@@ -2529,7 +3612,7 @@ public static class NexusBusinessRules
                                 <td>@cust.Phone</td>
                                 <td>[@cust.RetailShop?.CityCode] @cust.RetailShop?.CityName</td>
                                 <td>
-                                    <form asp-action="DeleteEmployee" method="post">
+                                    <form asp-action="DeleteEmployee" method="post" onsubmit="return confirm('Are you sure you want to delete customer account @cust.FullName?');">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@cust.Id" />
                                         <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -2811,23 +3894,23 @@ public static class NexusBusinessRules
     Layout = null;
 }
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Đăng Nhập Quản Trị Viên — NEXUS ADMIN</title>
+    <title>System Administrator Login — NEXUS ADMIN</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body class="d-flex align-items-center justify-content-center min-vh-100" style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);">
     <div class="container" style="max-width: 460px;">
-        <div class="nx-glass p-4 p-md-5 shadow-lg">
+        <div class="nx-glass nx-accent-top-primary p-4 p-md-5 shadow-lg">
             <div class="text-center mb-4">
                 <span class="nx-brand-orb mb-2" style="width:54px;height:54px;font-size:1.4rem;">NX</span>
                 <div class="text-primary small fw-bold text-uppercase mt-1">DEDICATED ADMIN PORTAL</div>
-                <h4 class="fw-bold text-dark mb-1">Cổng Quản Trị Cấp Cao</h4>
-                <p class="small text-muted mb-0">Dành riêng cho Quản trị viên Hệ thống (Admin / Manager)</p>
+                <h4 class="fw-bold text-dark mb-1">Admin Control Center</h4>
+                <p class="small text-muted mb-0">Restricted to System Administrators (Admin / Manager)</p>
             </div>
 
             @if (TempData["Error"] != null)
@@ -2838,24 +3921,24 @@ public static class NexusBusinessRules
             <form asp-controller="Admin" asp-action="Login" method="post">
                 @Html.AntiForgeryToken()
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Tài khoản Quản trị (Admin Username)</label>
-                    <input type="text" name="username" class="form-control" value="admin" required />
+                    <label class="form-label small fw-bold">Admin Username</label>
+                    <input type="text" name="username" class="form-control" placeholder="Enter admin username..." required autofocus />
                 </div>
                 <div class="mb-4">
-                    <label class="form-label small fw-bold">Mật khẩu (Password)</label>
-                    <input type="password" name="password" class="form-control" value="123" required />
+                    <label class="form-label small fw-bold">Password</label>
+                    <input type="password" name="password" class="form-control" placeholder="Enter password..." required />
                 </div>
                 <button type="submit" class="btn btn-nx-primary w-100 py-3">
-                    <i class="bi bi-shield-lock-fill me-2"></i>Đăng Nhập Vào Hệ Thống Admin
+                    <i class="bi bi-shield-lock-fill me-2"></i>Sign In to Admin Portal
                 </button>
             </form>
 
             <div class="d-flex justify-content-between align-items-center pt-4 mt-4 border-top small">
                 <a asp-controller="Home" asp-action="Index" class="text-decoration-none text-muted">
-                    <i class="bi bi-arrow-left me-1"></i>Trang Khách Hàng
+                    <i class="bi bi-arrow-left me-1"></i>Customer Home
                 </a>
                 <a asp-controller="Auth" asp-action="Login" class="text-decoration-none fw-bold text-primary">
-                    Cổng Nhân Viên Nghiệp Vụ <i class="bi bi-arrow-right ms-1"></i>
+                    Unified Staff Login <i class="bi bi-arrow-right ms-1"></i>
                 </a>
             </div>
         </div>
@@ -2989,7 +4072,7 @@ public static class NexusBusinessRules
                                     }
                                 </td>
                                 <td>
-                                    <form asp-action="DeletePlan" method="post">
+                                    <form asp-action="DeletePlan" method="post" onsubmit="return confirm('Are you sure you want to delete or toggle this service plan?');">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@p.Id" />
                                         <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -3108,8 +4191,8 @@ public static class NexusBusinessRules
                 <input type="hidden" name="returnUrl" value="@returnUrl" />
 
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Full Name / Username / Phone</label>
-                    <input type="text" name="username" class="form-control py-2" placeholder="Enter your Full Name, Username, or Phone..." required autofocus />
+                    <label class="form-label small fw-bold">Username or Phone Number</label>
+                    <input type="text" name="username" class="form-control py-2" placeholder="Enter your Phone Number or Staff Username..." required autofocus />
                 </div>
 
                 <div class="mb-4">
@@ -3188,11 +4271,11 @@ public static class NexusBusinessRules
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">1. Full Name / Organization Name <span class="text-danger">*</span></label>
-                            <input type="text" name="fullName" class="form-control py-2" required placeholder="e.g. Nguyen Van An (Also used to sign in)" />
+                            <input type="text" name="fullName" class="form-control py-2" required placeholder="e.g. Nguyen Van An (Displayed on contracts)" />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">2. Contact Phone Number <span class="text-danger">*</span></label>
-                            <input type="text" name="phone" class="form-control py-2" required placeholder="e.g. 0912345678 (Used for contract lookup)" />
+                            <input type="text" name="phone" class="form-control py-2" required placeholder="e.g. 0912345678 (Used as Sign-In ID & lookup)" />
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-bold">3. Province / City (34 Merged Regions)</label>
@@ -3721,6 +4804,10 @@ public static class NexusBusinessRules
                     const type = row.getAttribute('data-conn-type');
                     row.style.display = (filter === 'all' || type === filter) ? '' : 'none';
                 });
+                const tableCollapseEl = document.getElementById('fullComparisonTable');
+                if (tableCollapseEl && typeof bootstrap !== 'undefined') {
+                    bootstrap.Collapse.getOrCreateInstance(tableCollapseEl, { toggle: false }).show();
+                }
             });
         });
     })();
@@ -4316,41 +5403,58 @@ public static class NexusBusinessRules
         let currentProvinceWards = [];
 
         const provinceNameToGroupKey = {
-            "TP. Hà Nội": "HN", "Hanoi": "HN",
-            "TP. Hồ Chí Minh": "HCM", "Ho Chi Minh City": "HCM",
-            "TP. Hải Phòng": "HP", "Hai Phong": "HP",
-            "TP. Đà Nẵng": "DN", "Da Nang": "DN",
-            "TP. Huế": "HUE", "Hue": "HUE",
-            "TP. Cần Thơ": "CT", "Can Tho": "CT",
-            "Tỉnh Tuyên Quang": "TQ",
-            "Tỉnh Lào Cai": "LC",
-            "Tỉnh Thái Nguyên": "TN",
-            "Tỉnh Phú Thọ": "PT",
-            "Tỉnh Bắc Ninh": "BN",
-            "Tỉnh Hưng Yên": "HY",
-            "Tỉnh Ninh Bình": "NB",
-            "Tỉnh Quảng Ninh": "QN",
-            "Tỉnh Lạng Sơn": "LS",
-            "Tỉnh Cao Bằng": "CB",
-            "Tỉnh Điện Biên": "DB",
-            "Tỉnh Lai Châu": "LCH",
-            "Tỉnh Sơn La": "SL",
-            "Tỉnh Thanh Hóa": "TH",
-            "Tỉnh Nghệ An": "NA",
-            "Tỉnh Hà Tĩnh": "HT",
-            "Tỉnh Quảng Trị": "QT",
-            "Tỉnh Quảng Ngãi": "QNG",
-            "Tỉnh Gia Lai": "GL",
-            "Tỉnh Khánh Hòa": "KH",
-            "Tỉnh Lâm Đồng": "LD",
-            "Tỉnh Đắk Lắk": "DL",
-            "Tỉnh Đồng Nai": "DNA",
-            "Tỉnh Tây Ninh": "TNI",
-            "Tỉnh Vĩnh Long": "VL",
-            "Tỉnh Đồng Tháp": "DT",
-            "Tỉnh Cà Mau": "CM",
-            "Tỉnh An Giang": "AG"
+            "Hà Nội": "HN", "TP. Hà Nội": "HN", "Hanoi": "HN",
+            "Hồ Chí Minh": "HCM", "TP. Hồ Chí Minh": "HCM", "Ho Chi Minh City": "HCM",
+            "Hải Phòng": "HP", "TP. Hải Phòng": "HP", "Hai Phong": "HP",
+            "Đà Nẵng": "DN", "TP. Đà Nẵng": "DN", "Da Nang": "DN",
+            "Huế": "HUE", "TP. Huế": "HUE", "Hue": "HUE",
+            "Cần Thơ": "CT", "TP. Cần Thơ": "CT", "Can Tho": "CT",
+            "Tuyên Quang": "TQ", "Tỉnh Tuyên Quang": "TQ",
+            "Lào Cai": "LC", "Tỉnh Lào Cai": "LC",
+            "Thái Nguyên": "TN", "Tỉnh Thái Nguyên": "TN",
+            "Phú Thọ": "PT", "Tỉnh Phú Thọ": "PT",
+            "Bắc Ninh": "BN", "Tỉnh Bắc Ninh": "BN",
+            "Hưng Yên": "HY", "Tỉnh Hưng Yên": "HY",
+            "Ninh Bình": "NB", "Tỉnh Ninh Bình": "NB",
+            "Quảng Ninh": "QN", "Tỉnh Quảng Ninh": "QN",
+            "Lạng Sơn": "LS", "Tỉnh Lạng Sơn": "LS",
+            "Cao Bằng": "CB", "Tỉnh Cao Bằng": "CB",
+            "Điện Biên": "DB", "Tỉnh Điện Biên": "DB",
+            "Lai Châu": "LCH", "Tỉnh Lai Châu": "LCH",
+            "Sơn La": "SL", "Tỉnh Sơn La": "SL",
+            "Thanh Hóa": "TH", "Tỉnh Thanh Hóa": "TH",
+            "Nghệ An": "NA", "Tỉnh Nghệ An": "NA",
+            "Hà Tĩnh": "HT", "Tỉnh Hà Tĩnh": "HT",
+            "Quảng Trị": "QT", "Tỉnh Quảng Trị": "QT",
+            "Quảng Ngãi": "QNG", "Tỉnh Quảng Ngãi": "QNG",
+            "Gia Lai": "GL", "Tỉnh Gia Lai": "GL",
+            "Khánh Hòa": "KH", "Tỉnh Khánh Hòa": "KH",
+            "Lâm Đồng": "LD", "Tỉnh Lâm Đồng": "LD",
+            "Đắk Lắk": "DL", "Tỉnh Đắk Lắk": "DL",
+            "Đồng Nai": "DNA", "Tỉnh Đồng Nai": "DNA",
+            "Tây Ninh": "TNI", "Tỉnh Tây Ninh": "TNI",
+            "Vĩnh Long": "VL", "Tỉnh Vĩnh Long": "VL",
+            "Đồng Tháp": "DT", "Tỉnh Đồng Tháp": "DT",
+            "Cà Mau": "CM", "Tỉnh Cà Mau": "CM",
+            "An Giang": "AG", "Tỉnh An Giang": "AG"
         };
+
+        const cityCodeToGroupKey = {
+            "024": "HN", "028": "HCM", "022": "HP", "023": "DN", "054": "HUE", "029": "CT",
+            "027": "TQ", "020": "LC", "021": "PT", "032": "HY", "030": "NB", "033": "QN",
+            "025": "LS", "026": "CB", "037": "TH", "038": "NA", "039": "HT", "052": "QT",
+            "055": "QNG", "056": "GL", "058": "KH", "063": "LD", "050": "DL", "061": "DNA",
+            "072": "TNI", "070": "VL", "067": "DT", "078": "CM", "077": "AG"
+        };
+
+        function resolveProvinceGroupKey(cityName, cityCode) {
+            const raw = (cityName || '').trim();
+            if (provinceNameToGroupKey[raw]) return provinceNameToGroupKey[raw];
+            const stripped = raw.replace(/^(TP\.|Tỉnh)\s+/i, '').trim();
+            if (provinceNameToGroupKey[stripped]) return provinceNameToGroupKey[stripped];
+            if (cityCode && cityCodeToGroupKey[cityCode]) return cityCodeToGroupKey[cityCode];
+            return 'HN';
+        }
 
         async function ensureMergedWardsLoaded() {
             if (allMergedWardsData) return allMergedWardsData;
@@ -4417,7 +5521,8 @@ public static class NexusBusinessRules
 
             const selectedOpt = provSelect.options[provSelect.selectedIndex];
             const cityName = selectedOpt?.getAttribute('data-city') || 'TP. Hà Nội';
-            const groupKey = provinceNameToGroupKey[cityName] || 'HN';
+            const cityCode = selectedOpt?.getAttribute('data-code') || '024';
+            const groupKey = resolveProvinceGroupKey(cityName, cityCode);
 
             const data = await ensureMergedWardsLoaded();
             if (data && Array.isArray(data[groupKey])) {
@@ -4546,6 +5651,9 @@ public static class NexusBusinessRules
         document.getElementById('orderConnInput')?.addEventListener('input', refreshOrderSummary);
         document.getElementById('provinceShopSelect')?.addEventListener('change', populateWardsForSelectedProvince);
         document.getElementById('streetDetailInput')?.addEventListener('input', updateFullInstallationAddress);
+        document.getElementById('orderSubmitForm')?.addEventListener('submit', function () {
+            updateFullInstallationAddress();
+        });
 
         refreshOrderSummary();
         populateWardsForSelectedProvince();
@@ -4714,8 +5822,16 @@ public static class NexusBusinessRules
 {
     <div class="nx-glass p-5 text-center">
         <i class="bi bi-search display-5 text-muted mb-3 d-block"></i>
-        <h5 class="text-dark fw-bold">No matching Service Order or Connection Account found</h5>
-        <p class="small text-muted mb-0">Please check your Order ID, Account ID, or enter the Contact Phone Number used during registration.</p>
+        @if (!Model.HasSearched && User.Identity?.IsAuthenticated != true)
+        {
+            <h5 class="text-dark fw-bold">Enter Your Order ID, Account ID, or Phone Number to Track</h5>
+            <p class="small text-muted mb-0">For customer privacy, order and billing records are hidden until you search with your unique ID or sign in to your Customer account.</p>
+        }
+        else
+        {
+            <h5 class="text-dark fw-bold">No matching Service Order or Connection Account found</h5>
+            <p class="small text-muted mb-0">Please check your Order ID, Account ID, or enter the Contact Phone Number used during registration.</p>
+        }
     </div>
 }
 else
@@ -4742,13 +5858,20 @@ else
 
                                     <div class="mb-3">
                                         <div class="small text-light opacity-75 mb-1">ACCOUNT ID (16 CHARACTERS)</div>
-                                        <div class="fs-4 fw-bold font-monospace text-white">
-                                            <span class="text-warning">@acc.AccountCode.Substring(0, 1)</span><span class="text-info">@acc.AccountCode.Substring(1, 3)</span><span>@acc.AccountCode.Substring(4)</span>
-                                        </div>
-                                        <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 0.75rem; color: #e2e8f0;">
-                                            <span><strong class="text-warning">@acc.AccountCode.Substring(0, 1)</strong>: @order.ServicePlan?.ConnectionType</span> •
-                                            <span><strong class="text-info">@acc.AccountCode.Substring(1, 3)</strong>: @order.RetailShop?.CityName City Code</span>
-                                        </div>
+                                        @if (!string.IsNullOrEmpty(acc.AccountCode) && acc.AccountCode.Length >= 4)
+                                        {
+                                            <div class="fs-4 fw-bold font-monospace text-white">
+                                                <span class="text-warning">@acc.AccountCode.Substring(0, 1)</span><span class="text-info">@acc.AccountCode.Substring(1, 3)</span><span>@acc.AccountCode.Substring(4)</span>
+                                            </div>
+                                            <div class="d-flex flex-wrap gap-2 mt-1" style="font-size: 0.75rem; color: #e2e8f0;">
+                                                <span><strong class="text-warning">@acc.AccountCode.Substring(0, 1)</strong>: @order.ServicePlan?.ConnectionType</span> •
+                                                <span><strong class="text-info">@acc.AccountCode.Substring(1, 3)</strong>: @order.RetailShop?.CityName City Code</span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="fs-4 fw-bold font-monospace text-white">@acc.AccountCode</div>
+                                        }
                                     </div>
                                 </div>
 
@@ -4782,6 +5905,7 @@ else
                                     </div>
                                 </div>
                             </div>
+                            }
                         }
                         else
                         {
@@ -4829,24 +5953,39 @@ else
                                     }
                                 </div>
                             </div>
+                            }
                         }
                     </div>
 
                     <!-- Right Column: Plan Details, Change Plan / Contact & Monthly Bills -->
                     <div class="col-lg-7 d-flex flex-column justify-content-between">
                         <div>
+                            @{
+                                string currentUserPhone = User.FindFirst(System.Security.Claims.ClaimTypes.MobilePhone)?.Value?.Trim() ?? string.Empty;
+                                string currentUsername = User.FindFirst("Username")?.Value?.Trim() ?? string.Empty;
+                                bool canEditThisOrder = User.Identity?.IsAuthenticated == true
+                                    && order.Status != NexusFpt.Models.OrderStatus.Connected
+                                    && order.Status != NexusFpt.Models.OrderStatus.NotFeasible
+                                    && (User.IsInRole("Admin") || User.IsInRole("RetailEmployee")
+                                        || (!string.IsNullOrEmpty(currentUserPhone) && (order.Phone == currentUserPhone || order.Phone == currentUsername)));
+                            }
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="text-muted small">Order ID (11 chars):</span>
                                     <span class="nx-code">@order.OrderCode</span>
                                     <span class="badge bg-primary-subtle text-primary ms-2">@order.NumberOfConnections connections</span>
                                 </div>
-                                <button class="btn btn-sm btn-nx-glass py-1 px-2" type="button" data-bs-toggle="collapse" data-bs-target="#editOrder-@order.Id">
-                                    <i class="bi bi-pencil-square me-1"></i>Change Plan / Edit Contact
-                                </button>
+                                @if (canEditThisOrder)
+                                {
+                                    <button class="btn btn-sm btn-nx-glass py-1 px-2" type="button" data-bs-toggle="collapse" data-bs-target="#editOrder-@order.Id">
+                                        <i class="bi bi-pencil-square me-1"></i>Change Plan / Edit Contact
+                                    </button>
+                                }
                             </div>
 
                             <!-- Customer Self-Service Contact & Plan Change Form -->
+                            @if (canEditThisOrder)
+                            {
                             <div class="collapse mb-3" id="editOrder-@order.Id">
                                 <div class="p-3 rounded-3 bg-light border">
                                     <h6 class="fw-bold text-primary small mb-2">Update Contact Details & Change Service Plan</h6>
@@ -4878,6 +6017,7 @@ else
                                     </form>
                                 </div>
                             </div>
+                            }
 
                             <div class="row g-3 small mb-3">
                                 <div class="col-sm-6">
@@ -4891,6 +6031,7 @@ else
                                     <div class="fw-bold text-dark">[@order.RetailShop?.CityCode] @order.RetailShop?.ShopName</div>
                                 </div>
                             </div>
+                            }
 
                             @if (acc != null && acc.Bills.Any())
                             {
@@ -4927,7 +6068,11 @@ else
                                                         }
                                                         else
                                                         {
-                                                            <span class="badge bg-danger">UNPAID (@NexusBusinessRules.FormatVnd(b.DueAmount))</span>
+                                                            <span class="badge bg-danger">DUE: @NexusBusinessRules.FormatVnd(b.DueAmount)</span>
+                                                            @if (b.PaidAmount > 0)
+                                                            {
+                                                                <div class="text-success mt-1" style="font-size:0.72rem;">Paid: @NexusBusinessRules.FormatVnd(b.PaidAmount)</div>
+                                                            }
                                                         }
                                                     </td>
                                                 </tr>
@@ -5120,7 +6265,7 @@ else
                         <i class="bi bi-file-earmark-text text-primary"></i>
                     </div>
                     <div class="fs-3 fw-bold text-dark">@Model.Orders.Count</div>
-                    <div class="small text-warning-emphasis fw-semibold">Pending Survey: @Model.Orders.Count(o => o.Status == NexusFpt.Models.OrderStatus.PendingFeasibility)</div>
+                    <div class="small text-warning-emphasis fw-semibold">Awaiting Action: @Model.Orders.Count(o => o.Status == NexusFpt.Models.OrderStatus.AwaitingStaffConfirmation || o.Status == NexusFpt.Models.OrderStatus.PendingFeasibility)</div>
                 </div>
             </div>
             <div class="col-6 col-xl-3">
@@ -5798,9 +6943,16 @@ else
                         <form asp-action="GenerateBill" method="post">
                             @Html.AntiForgeryToken()
                             <div class="mb-3">
-                                <label class="form-label small fw-bold">Select Connection Account *</label>
+                                <label class="form-label small fw-bold">Select Active Connection Account *</label>
+                                @{
+                                    var activeAccounts = Model.Accounts.Where(a => a.Status == NexusFpt.Models.ConnectionStatus.Active).ToList();
+                                }
                                 <select name="connectionAccountId" class="form-select form-select-sm" required>
-                                    @foreach (var a in Model.Accounts)
+                                    @if (!activeAccounts.Any())
+                                    {
+                                        <option value="" disabled selected>No active connection accounts available</option>
+                                    }
+                                    @foreach (var a in activeAccounts)
                                     {
                                         <option value="@a.Id">
                                             @a.AccountCode — @a.ServiceOrder?.CustomerName (@a.ServiceOrder?.NumberOfConnections lines • Discount @a.DiscountPercent%)

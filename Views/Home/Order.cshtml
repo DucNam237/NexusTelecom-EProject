@@ -266,6 +266,7 @@
             if (!sel || !connEl) return;
 
             const opt = sel.options[sel.selectedIndex];
+            if (!opt) return;
             const name = opt.getAttribute('data-name') || '';
             const prefix = opt.getAttribute('data-prefix') || 'B';
             const sub = opt.getAttribute('data-sub') || '';
@@ -341,10 +342,11 @@
 
         const cityCodeToGroupKey = {
             "024": "HN", "028": "HCM", "022": "HP", "023": "DN", "054": "HUE", "029": "CT",
-            "027": "TQ", "020": "LC", "021": "PT", "032": "HY", "030": "NB", "033": "QN",
-            "025": "LS", "026": "CB", "037": "TH", "038": "NA", "039": "HT", "052": "QT",
-            "055": "QNG", "056": "GL", "058": "KH", "063": "LD", "050": "DL", "061": "DNA",
-            "072": "TNI", "070": "VL", "067": "DT", "078": "CM", "077": "AG"
+            "027": "TQ", "020": "LC", "208": "TN", "021": "PT", "222": "BN", "032": "HY",
+            "030": "NB", "033": "QN", "025": "LS", "026": "CB", "215": "DB", "213": "LCH",
+            "212": "SL", "037": "TH", "038": "NA", "039": "HT", "052": "QT", "055": "QNG",
+            "056": "GL", "058": "KH", "063": "LD", "050": "DL", "061": "DNA", "072": "TNI",
+            "070": "VL", "067": "DT", "078": "CM", "077": "AG"
         };
 
         function resolveProvinceGroupKey(cityName, cityCode) {
@@ -397,14 +399,24 @@
                 const customVal = filterText.trim();
                 const item = document.createElement('div');
                 item.className = 'nx-ward-option text-primary fw-semibold';
-                item.innerHTML = `<i class="bi bi-plus-circle me-2"></i>Use custom ward: "${customVal}"`;
+                const iconEl = document.createElement('i');
+                iconEl.className = 'bi bi-plus-circle me-2';
+                const textEl = document.createElement('span');
+                textEl.textContent = `Use custom ward: "${customVal}"`;
+                item.appendChild(iconEl);
+                item.appendChild(textEl);
                 item.addEventListener('click', () => selectWardValue(customVal));
                 container.appendChild(item);
             } else {
                 filtered.forEach(wName => {
                     const item = document.createElement('div');
                     item.className = 'nx-ward-option' + (wName === currentVal ? ' active' : '');
-                    item.innerHTML = `<i class="bi bi-geo-alt text-muted me-2"></i><span>${wName}</span>`;
+                    const iconEl = document.createElement('i');
+                    iconEl.className = 'bi bi-geo-alt text-muted me-2';
+                    const textEl = document.createElement('span');
+                    textEl.textContent = wName;
+                    item.appendChild(iconEl);
+                    item.appendChild(textEl);
                     item.addEventListener('click', () => selectWardValue(wName));
                     container.appendChild(item);
                 });

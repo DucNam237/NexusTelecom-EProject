@@ -15,6 +15,16 @@ public static class NexusBusinessRules
     public const decimal ServiceTaxRate = 0.1224m;
 
     /// <summary>
+    /// Safely trims and truncates strings to fit SQL Server column length limits (prevents Error 2628 truncation).
+    /// </summary>
+    public static string Truncate(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        string trimmed = value.Trim();
+        return trimmed.Length > maxLength ? trimmed.Substring(0, maxLength) : trimmed;
+    }
+
+    /// <summary>
     /// Định dạng số tiền sang chuẩn Tiền Việt Nam (VD: 350.000 ₫)
     /// </summary>
     public static string FormatVnd(decimal amount)

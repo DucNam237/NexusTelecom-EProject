@@ -66,7 +66,7 @@ public class PortalController : Controller
                         .ThenInclude(o => o!.ServicePlan)
                 .OrderByDescending(b => b.GeneratedDate)
                 .ToListAsync(),
-            Plans = await _db.ServicePlans.OrderBy(p => p.ConnectionType).ThenBy(p => p.BaseCharge).ToListAsync(),
+            Plans = await _db.ServicePlans.Where(p => p.IsActive).OrderBy(p => p.ConnectionType).ThenBy(p => p.BaseCharge).ToListAsync(),
             Shops = await _db.RetailShops.OrderBy(s => s.CityCode).ToListAsync(),
             Equipments = await _db.Equipments.Include(e => e.Vendor).OrderBy(e => e.EquipmentName).ToListAsync(),
             Vendors = await _db.Vendors.OrderBy(v => v.VendorName).ToListAsync(),
@@ -98,17 +98,23 @@ public class PortalController : Controller
         }
 
         var plan = await _db.ServicePlans.FindAsync(servicePlanId);
-        if (plan == null)
+        if (plan == null || !plan.IsActive)
         {
-            TempData["Error"] = "Selected service plan not found.";
+            TempData["Error"] = "Selected service plan is invalid or currently unavailable.";
             return RedirectToAction(nameof(Index), new { tab = "retail" });
         }
 
-        string cleanCustomer = customerName.Trim();
-        string cleanPhone = phone.Trim();
-        string cleanAddress = installationAddress.Trim();
-
         var shop = await _db.RetailShops.FindAsync(retailShopId);
+        if (shop == null)
+        {
+            TempData["Error"] = "Selected Retail Outlet not found.";
+            return RedirectToAction(nameof(Index), new { tab = "retail" });
+        }
+
+        string cleanCustomer = NexusBusinessRules.Truncate(customerName, 100);
+        string cleanPhone = NexusBusinessRules.Truncate(phone, 20);
+        string cleanAddress = NexusBusinessRules.Truncate(installationAddress, 250);
+
         var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
             shop,
             cleanAddress,
@@ -128,22 +134,24 @@ public class PortalController : Controller
             orderCode = NexusBusinessRules.GenerateOrderCode(plan.ConnectionType, nextSerial);
         }
 
+        string rawNote = infraCheck.IsEligible
+            ? $"[WALK-IN CONFIRMED & FORWARDED TO TECHNICAL] {infraCheck.TechnicalSummary}"
+            : infraCheck.TechnicalSummary;
+
         var order = new ServiceOrder
         {
             OrderCode = orderCode,
-            CustomerName = cleanCustomer.Length > 100 ? cleanCustomer.Substring(0, 100) : cleanCustomer,
-            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
-            Email = email?.Trim() ?? string.Empty,
-            InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress,
-            AddressProofNumber = string.IsNullOrWhiteSpace(addressProofNumber) ? "ID-RETAIL-HUB" : addressProofNumber.Trim(),
+            CustomerName = cleanCustomer,
+            Phone = cleanPhone,
+            Email = NexusBusinessRules.Truncate(email, 100),
+            InstallationAddress = cleanAddress,
+            AddressProofNumber = string.IsNullOrWhiteSpace(addressProofNumber) ? "ID-RETAIL-HUB" : NexusBusinessRules.Truncate(addressProofNumber, 100),
             ServicePlanId = servicePlanId,
             RetailShopId = retailShopId,
             NumberOfConnections = Math.Clamp(numberOfConnections, 1, 500),
             HasExistingLandline = hasExistingLandline,
             Status = infraCheck.IsEligible ? OrderStatus.Feasible : OrderStatus.NotFeasible,
-            TechnicalNote = infraCheck.IsEligible
-                ? $"[WALK-IN CONFIRMED & FORWARDED TO TECHNICAL] {infraCheck.TechnicalSummary}"
-                : infraCheck.TechnicalSummary,
+            TechnicalNote = NexusBusinessRules.Truncate(rawNote, 300),
             OrderDate = DateTime.Now
         };
 
@@ -185,7 +193,7 @@ public class PortalController : Controller
             : staffCallNote.Trim();
 
         order.Status = OrderStatus.Feasible;
-        order.TechnicalNote = $"[PHONE CONFIRMED BY {staffName} -> FORWARDED TO TECHNICAL] {noteText}";
+        order.TechnicalNote = NexusBusinessRules.Truncate($"[PHONE CONFIRMED BY {staffName} -> FORWARDED TO TECHNICAL] {noteText}", 300);
         await _db.SaveChangesAsync();
 
         TempData["Success"] = $"Phone confirmation completed for Order {order.OrderCode} ({order.CustomerName})! Forwarded to Technical Department for Modem installation & 16-digit Account activation.";
@@ -213,9 +221,10 @@ public class PortalController : Controller
         }
 
         order.Status = OrderStatus.NotFeasible;
-        order.TechnicalNote = string.IsNullOrWhiteSpace(staffCallNote)
+        string rawRejectNote = string.IsNullOrWhiteSpace(staffCallNote)
             ? "[STAFF CALL CANCELED] Customer could not be reached or declined installation during confirmation call."
             : $"[STAFF CALL CANCELED] {staffCallNote.Trim()}";
+        order.TechnicalNote = NexusBusinessRules.Truncate(rawRejectNote, 300);
         await _db.SaveChangesAsync();
         TempData["Error"] = $"Order {order.OrderCode} has been marked canceled / not feasible.";
 
@@ -243,9 +252,10 @@ public class PortalController : Controller
         }
 
         order.Status = isFeasible ? OrderStatus.Feasible : OrderStatus.NotFeasible;
-        order.TechnicalNote = string.IsNullOrWhiteSpace(technicalNote)
+        string rawSurveyNote = string.IsNullOrWhiteSpace(technicalNote)
             ? (isFeasible ? "Infrastructure meets technical feasibility standards, ready for activation." : "Exceeds allowable cable distance or distribution port is full.")
             : technicalNote.Trim();
+        order.TechnicalNote = NexusBusinessRules.Truncate(rawSurveyNote, 300);
 
         await _db.SaveChangesAsync();
 
@@ -335,7 +345,7 @@ public class PortalController : Controller
         };
 
         order.Status = OrderStatus.Connected;
-        order.TechnicalNote = $"Connection activated & {requiredEquipmentQty}x hardware assigned ({equipment.EquipmentName}).";
+        order.TechnicalNote = NexusBusinessRules.Truncate($"Connection activated & {requiredEquipmentQty}x hardware assigned ({equipment.EquipmentName}).", 300);
 
         _db.ConnectionAccounts.Add(newAccount);
         await _db.SaveChangesAsync();
@@ -366,7 +376,7 @@ public class PortalController : Controller
                 decimal grossDeposit = plan.SecurityDeposit * qty;
                 decimal refundAmount = Math.Round(grossDeposit * (1m - account.DiscountPercent / 100m), 0);
 
-                order.TechnicalNote = $"[PERMANENT DISCONNECTION] Connection terminated on {DateTime.Now:dd/MM/yyyy}. Security Deposit Refundable to customer: {NexusBusinessRules.FormatVnd(refundAmount)}.";
+                order.TechnicalNote = NexusBusinessRules.Truncate($"[PERMANENT DISCONNECTION] Connection terminated on {DateTime.Now:dd/MM/yyyy}. Security Deposit Refundable to customer: {NexusBusinessRules.FormatVnd(refundAmount)}.", 300);
                 await _db.SaveChangesAsync();
 
                 TempData["Success"] = $"Changed Account {account.AccountCode} to Permanently Inactive • Security Deposit Refund due to customer: {NexusBusinessRules.FormatVnd(refundAmount)}.";
@@ -393,11 +403,17 @@ public class PortalController : Controller
             return RedirectToAction(nameof(Index), new { tab = "technical" });
         }
 
-        string cleanName = equipmentName.Trim();
+        if (!await _db.Vendors.AnyAsync(v => v.Id == vendorId))
+        {
+            TempData["Error"] = "Selected hardware vendor not found.";
+            return RedirectToAction(nameof(Index), new { tab = "technical" });
+        }
+
+        string cleanName = NexusBusinessRules.Truncate(equipmentName, 100);
         _db.Equipments.Add(new Equipment
         {
-            EquipmentName = cleanName.Length > 100 ? cleanName.Substring(0, 100) : cleanName,
-            Category = string.IsNullOrWhiteSpace(category) ? "Modem" : category.Trim(),
+            EquipmentName = cleanName,
+            Category = string.IsNullOrWhiteSpace(category) ? "Modem" : NexusBusinessRules.Truncate(category, 50),
             StockQuantity = Math.Max(0, stockQuantity),
             UnitPrice = Math.Max(1000m, unitPrice),
             VendorId = vendorId
@@ -416,8 +432,8 @@ public class PortalController : Controller
         var eq = await _db.Equipments.FindAsync(equipmentId);
         if (eq != null)
         {
-            if (!string.IsNullOrWhiteSpace(equipmentName)) eq.EquipmentName = equipmentName.Trim();
-            if (!string.IsNullOrWhiteSpace(category)) eq.Category = category.Trim();
+            if (!string.IsNullOrWhiteSpace(equipmentName)) eq.EquipmentName = NexusBusinessRules.Truncate(equipmentName, 100);
+            if (!string.IsNullOrWhiteSpace(category)) eq.Category = NexusBusinessRules.Truncate(category, 50);
             eq.UnitPrice = Math.Max(1000m, unitPrice);
             eq.StockQuantity = Math.Max(0, stockQuantity);
             await _db.SaveChangesAsync();

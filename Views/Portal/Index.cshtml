@@ -623,10 +623,13 @@
                                             <form asp-action="ActivateConnection" method="post" class="d-flex flex-column gap-2">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="orderId" value="@o.Id" />
-                                                <select name="equipmentId" class="form-select form-select-sm">
+                                                <select name="equipmentId" class="form-select form-select-sm" required>
                                                     @foreach (var eq in Model.Equipments)
                                                     {
-                                                        <option value="@eq.Id">@eq.EquipmentName (@eq.StockQuantity)</option>
+                                                        bool enoughStock = eq.StockQuantity >= Math.Max(1, o.NumberOfConnections);
+                                                        <option value="@eq.Id" disabled="@(!enoughStock)">
+                                                            @eq.EquipmentName (Stock: @eq.StockQuantity@(enoughStock ? "" : $" — Need {o.NumberOfConnections}"))
+                                                        </option>
                                                     }
                                                 </select>
                                                 <button type="submit" class="btn btn-sm btn-nx-primary w-100">

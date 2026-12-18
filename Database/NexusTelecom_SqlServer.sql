@@ -111,6 +111,7 @@ BEGIN
         HasExistingLandline BIT NOT NULL DEFAULT 0,
         ServicePlanId INT NOT NULL,
         RetailShopId INT NOT NULL,
+        CustomerUserId INT NULL,
         Status INT NOT NULL DEFAULT 0, -- 0: PendingFeasibility, 1: Feasible, 2: NotFeasible, 3: Connected, 4: AwaitingStaffConfirmation
         TechnicalNote NVARCHAR(300) NOT NULL,
         OrderDate DATETIME2 NOT NULL DEFAULT SYSDATETIME(),

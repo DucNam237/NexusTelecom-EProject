@@ -167,14 +167,22 @@ public class AuthController : Controller
             generatedCustomerCode = $"KH-{nextCustomerSerial:D4}";
         }
 
-        int? assignedShopId = retailShopId ?? await _db.RetailShops.Select(s => (int?)s.Id).FirstOrDefaultAsync();
+        int? assignedShopId = null;
+        if (retailShopId.HasValue && await _db.RetailShops.AnyAsync(s => s.Id == retailShopId.Value))
+        {
+            assignedShopId = retailShopId.Value;
+        }
+        else
+        {
+            assignedShopId = await _db.RetailShops.Select(s => (int?)s.Id).FirstOrDefaultAsync();
+        }
 
         var newCustomer = new Employee
         {
             EmployeeCode = generatedCustomerCode,
-            FullName = cleanFullName,
-            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
-            Username = cleanUsername,
+            FullName = NexusBusinessRules.Truncate(cleanFullName, 100),
+            Phone = NexusBusinessRules.Truncate(cleanPhone, 20),
+            Username = NexusBusinessRules.Truncate(cleanUsername, 50),
             Password = PasswordSecurity.HashPassword(password),
             Role = UserRole.Customer,
             RetailShopId = assignedShopId

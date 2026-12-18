@@ -124,7 +124,7 @@
                                 <td>
                                     @if (emp.Username != "admin")
                                     {
-                                        <form asp-action="DeleteEmployee" method="post" onsubmit="return confirm('Are you sure you want to remove staff account @emp.FullName?');">
+                                        <form asp-action="DeleteEmployee" method="post" onsubmit="return confirm('Are you sure you want to remove this staff account?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@emp.Id" />
                                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Revoke Account">
@@ -172,7 +172,7 @@
                                 <td>@cust.Phone</td>
                                 <td>[@cust.RetailShop?.CityCode] @cust.RetailShop?.CityName</td>
                                 <td>
-                                    <form asp-action="DeleteEmployee" method="post" onsubmit="return confirm('Are you sure you want to delete customer account @cust.FullName?');">
+                                    <form asp-action="DeleteEmployee" method="post" onsubmit="return confirm('Are you sure you want to delete this customer account?');">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@cust.Id" />
                                         <button type="submit" class="btn btn-sm btn-outline-danger">

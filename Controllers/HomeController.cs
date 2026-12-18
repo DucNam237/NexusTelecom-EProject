@@ -111,16 +111,28 @@ public class HomeController : Controller
         }
 
         var plan = await _db.ServicePlans.FindAsync(servicePlanId);
-        if (plan == null)
+        if (plan == null || !plan.IsActive)
         {
-            TempData["Error"] = "Please select a valid service plan.";
-            return RedirectToAction(nameof(Index));
+            TempData["Error"] = "Selected service plan is invalid or currently unavailable.";
+            return RedirectToAction(nameof(Order));
         }
 
         var shop = await _db.RetailShops.FindAsync(retailShopId);
-        string cleanCustomerName = customerName.Trim();
-        string cleanPhone = phone.Trim();
-        string cleanAddress = installationAddress.Trim();
+        if (shop == null)
+        {
+            TempData["Error"] = "Please select a valid Retail Outlet / Province.";
+            return RedirectToAction(nameof(Order), new { planId = servicePlanId, connections = numberOfConnections });
+        }
+
+        int? customerUserId = null;
+        if (User.IsInRole(nameof(UserRole.Customer)) && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int uid))
+        {
+            customerUserId = uid;
+        }
+
+        string cleanCustomerName = NexusBusinessRules.Truncate(customerName, 100);
+        string cleanPhone = NexusBusinessRules.Truncate(phone, 20);
+        string cleanAddress = NexusBusinessRules.Truncate(installationAddress, 250);
 
         // Automatic Regional Infrastructure Check
         var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
@@ -146,17 +158,18 @@ public class HomeController : Controller
         var order = new ServiceOrder
         {
             OrderCode = orderCode,
-            CustomerName = cleanCustomerName.Length > 100 ? cleanCustomerName.Substring(0, 100) : cleanCustomerName,
-            Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone,
-            Email = email?.Trim() ?? string.Empty,
-            InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress,
-            AddressProofNumber = string.IsNullOrWhiteSpace(addressProofNumber) ? "ID-VERIFIED" : addressProofNumber.Trim(),
+            CustomerName = cleanCustomerName,
+            Phone = cleanPhone,
+            Email = NexusBusinessRules.Truncate(email, 100),
+            InstallationAddress = cleanAddress,
+            AddressProofNumber = string.IsNullOrWhiteSpace(addressProofNumber) ? "ID-VERIFIED" : NexusBusinessRules.Truncate(addressProofNumber, 100),
+            CustomerUserId = customerUserId,
             ServicePlanId = servicePlanId,
             RetailShopId = retailShopId,
             NumberOfConnections = Math.Clamp(numberOfConnections, 1, 500),
             HasExistingLandline = hasExistingLandline,
             Status = infraCheck.IsEligible ? OrderStatus.AwaitingStaffConfirmation : OrderStatus.NotFeasible,
-            TechnicalNote = infraCheck.TechnicalSummary,
+            TechnicalNote = NexusBusinessRules.Truncate(infraCheck.TechnicalSummary, 300),
             OrderDate = DateTime.Now
         };
 
@@ -223,28 +236,53 @@ public class HomeController : Controller
                 .ThenInclude(a => a!.Bills)
             .AsQueryable();
 
+        bool isInternalStaff = User.IsInRole(nameof(UserRole.Admin))
+                               || User.IsInRole(nameof(UserRole.RetailEmployee))
+                               || User.IsInRole(nameof(UserRole.Technical))
+                               || User.IsInRole(nameof(UserRole.Accounts));
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int loggedUserId);
+        string loggedPhone = User.FindFirst(ClaimTypes.MobilePhone)?.Value?.Trim() ?? string.Empty;
+
+        // Signed-in Customers can ONLY inspect orders belonging to their own account
+        if (User.IsInRole(nameof(UserRole.Customer)))
+        {
+            ordersQuery = ordersQuery.Where(o =>
+                (loggedUserId > 0 && o.CustomerUserId == loggedUserId) ||
+                (!string.IsNullOrEmpty(loggedPhone) && o.Phone == loggedPhone));
+        }
+
         if (!vm.HasSearched)
         {
-            bool isInternalStaff = User.IsInRole(nameof(UserRole.Admin))
-                                   || User.IsInRole(nameof(UserRole.RetailEmployee))
-                                   || User.IsInRole(nameof(UserRole.Technical))
-                                   || User.IsInRole(nameof(UserRole.Accounts));
-
-            var loggedPhone = User.FindFirst(ClaimTypes.MobilePhone)?.Value;
-
             if (isInternalStaff)
             {
                 vm.MatchedOrders = await ordersQuery.OrderByDescending(o => o.OrderDate).Take(10).ToListAsync();
             }
-            else if (User.IsInRole(nameof(UserRole.Customer)) && !string.IsNullOrWhiteSpace(loggedPhone))
+            else if (User.IsInRole(nameof(UserRole.Customer)))
             {
-                vm.Phone = loggedPhone;
-                vm.MatchedOrders = await ordersQuery.Where(o => o.Phone == loggedPhone).OrderByDescending(o => o.OrderDate).ToListAsync();
+                vm.MatchedOrders = await ordersQuery.OrderByDescending(o => o.OrderDate).ToListAsync();
             }
             else
             {
                 // Do NOT leak recent customer orders/PII to unauthenticated visitors before searching
                 vm.MatchedOrders = new List<ServiceOrder>();
+            }
+        }
+        else if (!isInternalStaff && !User.IsInRole(nameof(UserRole.Customer)))
+        {
+            // Unauthenticated guests: ONLY exact 11-char OrderCode or exact 16-char AccountCode lookup (no wildcard browsing by Phone/Type)
+            if (string.IsNullOrWhiteSpace(vm.SearchCode))
+            {
+                TempData["Error"] = "Guest tracking requires an exact 11-character Order ID or 16-character Account ID. Please sign in to use full 5-criteria search.";
+                vm.MatchedOrders = new List<ServiceOrder>();
+            }
+            else
+            {
+                string exactCode = vm.SearchCode.ToUpperInvariant();
+                vm.MatchedOrders = await ordersQuery
+                    .Where(o => o.OrderCode.ToUpper() == exactCode ||
+                                (o.ConnectionAccount != null && o.ConnectionAccount.AccountCode.ToUpper() == exactCode))
+                    .OrderByDescending(o => o.OrderDate)
+                    .ToListAsync();
             }
         }
         else
@@ -313,6 +351,7 @@ public class HomeController : Controller
 
         var order = await _db.ServiceOrders
             .Include(o => o.RetailShop)
+            .Include(o => o.ServicePlan)
             .FirstOrDefaultAsync(o => o.Id == orderId);
 
         if (order == null)
@@ -322,9 +361,11 @@ public class HomeController : Controller
         }
 
         bool isStaffOrAdmin = User.IsInRole(nameof(UserRole.Admin)) || User.IsInRole(nameof(UserRole.RetailEmployee));
+        int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int loggedUserId);
         string loggedPhone = User.FindFirst(ClaimTypes.MobilePhone)?.Value?.Trim() ?? string.Empty;
         string loggedUsername = User.FindFirst("Username")?.Value?.Trim() ?? string.Empty;
-        bool isOwner = !string.IsNullOrEmpty(loggedPhone) && (order.Phone == loggedPhone || order.Phone == loggedUsername);
+        bool isOwner = (loggedUserId > 0 && order.CustomerUserId == loggedUserId)
+                       || (!string.IsNullOrEmpty(loggedPhone) && (order.Phone == loggedPhone || order.Phone == loggedUsername));
 
         if (!isStaffOrAdmin && !isOwner)
         {
@@ -339,20 +380,28 @@ public class HomeController : Controller
         }
 
         var newPlan = await _db.ServicePlans.FindAsync(servicePlanId);
-        if (newPlan == null)
+        if (newPlan == null || !newPlan.IsActive)
         {
-            TempData["Error"] = "Selected service plan is invalid.";
+            TempData["Error"] = "Selected service plan is invalid or no longer active.";
             return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
         }
 
-        string cleanPhone = phone.Trim();
-        string cleanAddress = installationAddress.Trim();
+        if (order.ServicePlan != null && newPlan.ConnectionType != order.ServicePlan.ConnectionType)
+        {
+            TempData["Error"] = $"Cannot switch from {order.ServicePlan.ConnectionType} to {newPlan.ConnectionType} because it changes your Order ID prefix ({order.OrderCode[0]}). Please place a new order for a different connection type.";
+            return RedirectToAction(nameof(Track), new { searchCode = order.OrderCode });
+        }
 
-        order.Phone = cleanPhone.Length > 20 ? cleanPhone.Substring(0, 20) : cleanPhone;
-        order.InstallationAddress = cleanAddress.Length > 250 ? cleanAddress.Substring(0, 250) : cleanAddress;
+        if (order.CustomerUserId == null && loggedUserId > 0 && User.IsInRole(nameof(UserRole.Customer)))
+        {
+            order.CustomerUserId = loggedUserId;
+        }
+
+        order.Phone = NexusBusinessRules.Truncate(phone, 20);
+        order.InstallationAddress = NexusBusinessRules.Truncate(installationAddress, 250);
         order.ServicePlanId = servicePlanId;
 
-        // Re-verify regional infrastructure when customer changes address or connection type
+        // Re-verify regional infrastructure when customer changes address or plan
         var infraCheck = NexusBusinessRules.CheckRegionalInfrastructure(
             order.RetailShop,
             order.InstallationAddress,
@@ -360,7 +409,7 @@ public class HomeController : Controller
             order.HasExistingLandline);
 
         order.Status = infraCheck.IsEligible ? OrderStatus.AwaitingStaffConfirmation : OrderStatus.NotFeasible;
-        order.TechnicalNote = $"[UPDATED & RE-VERIFIED] {infraCheck.TechnicalSummary}";
+        order.TechnicalNote = NexusBusinessRules.Truncate($"[UPDATED & RE-VERIFIED] {infraCheck.TechnicalSummary}", 300);
 
         await _db.SaveChangesAsync();
 

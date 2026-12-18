@@ -143,13 +143,13 @@ public class AdminController : Controller
 
         var plan = new ServicePlan
         {
-            PlanName = planName.Trim(),
+            PlanName = NexusBusinessRules.Truncate(planName, 120),
             ConnectionType = connectionType,
-            SubCategory = string.IsNullOrWhiteSpace(subCategory) ? "Unlimited" : subCategory.Trim(),
-            Validity = string.IsNullOrWhiteSpace(validity) ? "1 Month" : validity.Trim(),
+            SubCategory = string.IsNullOrWhiteSpace(subCategory) ? "Unlimited" : NexusBusinessRules.Truncate(subCategory, 80),
+            Validity = string.IsNullOrWhiteSpace(validity) ? "1 Month" : NexusBusinessRules.Truncate(validity, 50),
             BaseCharge = Math.Max(1000m, baseCharge),
             SecurityDeposit = NexusBusinessRules.GetDefaultSecurityDeposit(connectionType),
-            CallChargeDetails = string.IsNullOrWhiteSpace(callChargeDetails) ? "NEXUS TELECOM Standard Plan" : callChargeDetails.Trim(),
+            CallChargeDetails = string.IsNullOrWhiteSpace(callChargeDetails) ? "NEXUS TELECOM Standard Plan" : NexusBusinessRules.Truncate(callChargeDetails, 300),
             IsActive = true
         };
 
@@ -172,10 +172,10 @@ public class AdminController : Controller
                 TempData["Error"] = "Plan Name cannot be empty.";
                 return RedirectToAction(nameof(Plans));
             }
-            plan.PlanName = planName.Trim();
+            plan.PlanName = NexusBusinessRules.Truncate(planName, 120);
             plan.BaseCharge = Math.Max(1000m, baseCharge);
-            plan.Validity = string.IsNullOrWhiteSpace(validity) ? plan.Validity : validity.Trim();
-            plan.CallChargeDetails = callChargeDetails?.Trim() ?? string.Empty;
+            plan.Validity = string.IsNullOrWhiteSpace(validity) ? plan.Validity : NexusBusinessRules.Truncate(validity, 50);
+            plan.CallChargeDetails = NexusBusinessRules.Truncate(callChargeDetails, 300);
             await _db.SaveChangesAsync();
             TempData["Success"] = $"Updated service plan '{plan.PlanName}' successfully!";
         }
@@ -230,11 +230,11 @@ public class AdminController : Controller
 
         _db.RetailShops.Add(new RetailShop
         {
-            ShopName = shopName.Trim(),
-            CityName = cityName.Trim(),
+            ShopName = NexusBusinessRules.Truncate(shopName, 100),
+            CityName = NexusBusinessRules.Truncate(cityName, 50),
             CityCode = normalizedCode,
-            Address = address?.Trim() ?? string.Empty,
-            ContactPhone = string.IsNullOrWhiteSpace(contactPhone) ? "1800 9988" : contactPhone.Trim()
+            Address = NexusBusinessRules.Truncate(address, 200),
+            ContactPhone = string.IsNullOrWhiteSpace(contactPhone) ? "1800 9988" : NexusBusinessRules.Truncate(contactPhone, 20)
         });
         await _db.SaveChangesAsync();
 
@@ -264,10 +264,10 @@ public class AdminController : Controller
 
         _db.Vendors.Add(new Vendor
         {
-            VendorName = vendorName.Trim(),
-            ContactPerson = contactPerson?.Trim() ?? string.Empty,
-            Phone = phone?.Trim() ?? string.Empty,
-            Address = address?.Trim() ?? string.Empty
+            VendorName = NexusBusinessRules.Truncate(vendorName, 100),
+            ContactPerson = NexusBusinessRules.Truncate(contactPerson, 100),
+            Phone = NexusBusinessRules.Truncate(phone, 20),
+            Address = NexusBusinessRules.Truncate(address, 200)
         });
         await _db.SaveChangesAsync();
 
@@ -285,17 +285,24 @@ public class AdminController : Controller
             return RedirectToAction(nameof(Inventory));
         }
 
+        if (!await _db.Vendors.AnyAsync(v => v.Id == vendorId))
+        {
+            TempData["Error"] = "Selected hardware vendor not found.";
+            return RedirectToAction(nameof(Inventory));
+        }
+
+        string cleanEquipName = NexusBusinessRules.Truncate(equipmentName, 100);
         _db.Equipments.Add(new Equipment
         {
-            EquipmentName = equipmentName.Trim(),
-            Category = string.IsNullOrWhiteSpace(category) ? "Modem" : category.Trim(),
+            EquipmentName = cleanEquipName,
+            Category = string.IsNullOrWhiteSpace(category) ? "Modem" : NexusBusinessRules.Truncate(category, 50),
             StockQuantity = Math.Max(0, stockQuantity),
             UnitPrice = Math.Max(1000m, unitPrice),
             VendorId = vendorId
         });
         await _db.SaveChangesAsync();
 
-        TempData["Success"] = $"Added new equipment '{equipmentName.Trim()}' to inventory.";
+        TempData["Success"] = $"Added new equipment '{cleanEquipName}' to inventory.";
         return RedirectToAction(nameof(Inventory));
     }
 
@@ -340,10 +347,16 @@ public class AdminController : Controller
             return RedirectToAction(nameof(Employees));
         }
 
-        string cleanUsername = username.Trim();
+        string cleanUsername = NexusBusinessRules.Truncate(username, 50);
         if (await _db.Employees.AnyAsync(e => e.Username.ToLower() == cleanUsername.ToLower()))
         {
             TempData["Error"] = $"Username '{cleanUsername}' already exists!";
+            return RedirectToAction(nameof(Employees));
+        }
+
+        if (!await _db.RetailShops.AnyAsync(s => s.Id == retailShopId))
+        {
+            TempData["Error"] = "Selected Retail Outlet does not exist.";
             return RedirectToAction(nameof(Employees));
         }
 
@@ -391,12 +404,12 @@ public class AdminController : Controller
 
         _db.Employees.Add(new Employee
         {
-            EmployeeCode = generatedCode,
-            FullName = fullName.Trim(),
+            EmployeeCode = NexusBusinessRules.Truncate(generatedCode, 50),
+            FullName = NexusBusinessRules.Truncate(fullName, 100),
             Username = cleanUsername,
             Password = PasswordSecurity.HashPassword(assignedPwd),
             Role = role,
-            Phone = phone?.Trim() ?? string.Empty,
+            Phone = NexusBusinessRules.Truncate(phone, 20),
             RetailShopId = retailShopId
         });
         await _db.SaveChangesAsync();
